@@ -33,6 +33,7 @@ final class PageRoutes
         'receivables' => 'receivables.index',
         'bank' => 'bank.index',
         'exports' => 'exports.index',
+        'compliance' => 'compliance.index',
         'journal' => 'reports.journal',
         'audit_trail' => 'audit.index',
         'vault' => 'vault.index',

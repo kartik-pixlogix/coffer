@@ -39,6 +39,7 @@ final class Catalog
         'chart_of_accounts' => ['label' => 'Chart of accounts', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'tax' => ['label' => 'Tax (GST and TDS)', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'journal' => ['label' => 'Journal', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
+        'compliance' => ['label' => 'Compliance calendar', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => true]],
         'exports' => ['label' => 'Exports for your accountant', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'audit_trail' => ['label' => 'Audit trail', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'vault' => ['label' => 'Credentials vault', 'defaults' => ['partner' => true, 'member' => true, 'viewer' => false], 'note' => 'Members see items shared with them'],
@@ -54,6 +55,7 @@ final class Catalog
         'income.manage' => ['label' => 'Add and edit income', 'group' => 'Money', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'invoices.manage' => ['label' => 'Create, issue and send invoices and quotes; record payments', 'group' => 'Money', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'invoices.adjust' => ['label' => 'Issue credit notes and write off invoices', 'group' => 'Money', 'defaults' => ['partner' => false, 'member' => false, 'viewer' => false]],
+        'compliance.manage' => ['label' => 'Mark filings and payments done', 'group' => 'Money', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'bank.manage' => ['label' => 'Import bank statements, match lines, keep rules and reconcile', 'group' => 'Money', 'defaults' => ['partner' => false, 'member' => false, 'viewer' => false]],
         'expenses.create' => ['label' => 'Add expenses', 'group' => 'Money', 'defaults' => ['partner' => true, 'member' => true, 'viewer' => false], 'note' => 'Members add their own'],
         'expenses.approve' => ['label' => 'Approve and reject expenses', 'group' => 'Money', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false], 'note' => 'Never their own'],
@@ -79,7 +81,7 @@ final class Catalog
      */
     public const array ACCOUNTANT_PAGES = [
         'dashboard', 'partners', 'income', 'invoices', 'receivables', 'bank', 'expenses', 'capital_accounts', 'partner_loans', 'settlements',
-        'reports', 'trial_balance', 'balance_sheet', 'cash_flow', 'chart_of_accounts', 'tax', 'journal', 'audit_trail', 'exports',
+        'reports', 'trial_balance', 'balance_sheet', 'cash_flow', 'chart_of_accounts', 'tax', 'journal', 'audit_trail', 'exports', 'compliance',
     ];
 
     public static function pagePermission(string $page): string
