@@ -26,11 +26,14 @@ use App\Enums\RecurringFrequency;
 use App\Enums\TdsSection;
 use App\Ledger\ChartOfAccounts;
 use App\Ledger\OpeningBalance;
+use App\Models\BankRule;
 use App\Models\Category;
 use App\Models\Company;
 use App\Models\CompanyLut;
 use App\Models\Expense;
 use App\Models\InvoiceSettings;
+use App\Models\JournalEntry;
+use App\Models\JournalLine;
 use App\Models\Member;
 use App\Models\MoneyAccount;
 use App\Models\Partner;
@@ -39,6 +42,7 @@ use App\Models\SalaryRun;
 use App\Models\Side;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Services\Bank\BankImporter;
 use App\Services\Fx\Conversions;
 use App\Services\Invoicing\BillingMath;
 use App\Services\Invoicing\Invoices;
@@ -53,8 +57,11 @@ use App\Support\CurrentCompany;
 use App\Support\Fx;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 use RuntimeException;
 
 /**
@@ -126,6 +133,7 @@ class DemoBooksSeeder extends Seeder
         private readonly RecurringInvoices $recurring,
         private readonly SaveClient $clients,
         private readonly Conversions $conversions,
+        private readonly BankImporter $statements,
     ) {}
 
     public function run(): void
@@ -326,6 +334,52 @@ class DemoBooksSeeder extends Seeder
             $period = $start->addMonths($month);
             $this->taxPayments->payGst($company, $period, $period->addMonth()->setDay(20), $account, 'CPIN'.$period->format('Ym').'01', $by);
         }
+
+        $this->bank($company, $account, $by);
+    }
+
+    /**
+     * Vertex Labs bank demo (D176–D180): October's HDFC statement for the company account, made
+     * from the month's own entries (so each line has a match to suggest) plus the bank's SMS
+     * charge, and a rule that files bank charges.
+     */
+    private function bank(Company $company, MoneyAccount $account, User $by): void
+    {
+        $chartId = $this->chart->money($account)->id;
+        $from = CarbonImmutable::create(2026, 10, 1);
+        $to = CarbonImmutable::create(2026, 10, 31);
+        $balance = (int) JournalLine::query()->withoutGlobalScope('company')->where('account_id', $chartId)->whereDate('date', '<', $from->toDateString())->sum(DB::raw('debit_paise - credit_paise'));
+        $moves = JournalLine::query()->withoutGlobalScope('company')->toBase()->where('account_id', $chartId)->whereBetween('date', [$from->toDateString(), $to->toDateString()])
+            ->groupBy('journal_entry_id', 'date')->selectRaw('journal_entry_id, date, SUM(debit_paise - credit_paise) as amount')->orderBy('date')->orderBy('journal_entry_id')->get();
+        $memos = JournalEntry::query()->withoutGlobalScope('company')->whereIn('id', $moves->pluck('journal_entry_id'))->pluck('memo', 'id');
+        $money = fn (int $paise) => number_format(abs($paise) / 100, 2, '.', '');
+        $rows = ['HDFC BANK Ltd.', 'Account No : 50200012345678', 'Statement From : 01/10/2026 To : 31/10/2026', '', 'Date,Narration,Chq./Ref.No.,Value Dt,Withdrawal Amt.,Deposit Amt.,Closing Balance'];
+
+        foreach ($moves as $i => $move) {
+            $amount = (int) $move->amount;
+
+            if ($amount === 0) {
+                continue;
+            }
+
+            $balance += $amount;
+            $date = CarbonImmutable::parse((string) $move->date)->format('d/m/y');
+            $narration = str_replace(',', ' ', mb_strtoupper(mb_substr((string) ($memos[$move->journal_entry_id] ?? 'TRANSFER'), 0, 40)));
+            $rows[] = implode(',', [$date, ($amount > 0 ? 'NEFT CR-' : 'NEFT DR-').$narration, 'HDFC'.str_pad((string) ($i + 1), 8, '0', STR_PAD_LEFT), $date,
+                $amount < 0 ? $money($amount) : '', $amount > 0 ? $money($amount) : '', $money($balance)]);
+        }
+
+        $balance -= 17_70;
+        $rows[] = implode(',', ['31/10/26', 'CHRG: SMS ALERTS OCT', '', '31/10/26', '17.70', '', $money($balance)]);
+
+        BankRule::query()->create(['company_id' => $company->id, 'name' => 'Bank charges', 'contains' => 'CHRG', 'direction' => 'out', 'action' => 'expense',
+            'category_id' => $this->category($company, 'expense', 'Office & misc')->id, 'position' => 1, 'created_by' => $by->id]);
+
+        $path = tempnam(sys_get_temp_dir(), 'hdfc');
+        file_put_contents($path, implode("\n", $rows));
+        $statement = $this->statements->upload($company, $account, new UploadedFile($path, 'HDFC-Oct-2026.csv', 'text/csv', null, true), $by);
+        $this->statements->import($statement, $this->statements->layout($statement) ?? throw new LogicException('The demo statement wasn’t recognised.'), $by);
+        @unlink($path);
     }
 
     /**

@@ -226,3 +226,4 @@ function revokeFromRole(Company $company, CompanyRole $role, string $permission)
 }
 
 require_once __DIR__.'/Support/invoicing.php';
+require_once __DIR__.'/Support/bank.php';
