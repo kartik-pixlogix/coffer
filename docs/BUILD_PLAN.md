@@ -420,19 +420,29 @@ the CA's look at the export invoice wording and the exchange-difference treatmen
 ## Phase 15: Bank import and reconciliation
 
 **Owner inputs:** sample statements (CSV/XLSX/PDF) from each bank used (e.g. HDFC, ICICI, Axis, Kotak).
+**Not given yet (30 Nov 2026):** built from each bank's documented CSV columns (HDFC, ICICI, Axis, Kotak,
+SBI) with hand mapping for the rest; PDF statements aren't read. Real samples will confirm the layouts.
 
-- [ ] Statement import per money account: parsers for the common Indian bank formats, column mapping
-      for the rest, and duplicate detection.
-- [ ] Matching that suggests income, expense, transfer or invoice by amount, date and narration.
+- [x] Statement import per money account: parsers for the common Indian bank formats, column mapping
+      for the rest, and duplicate detection. (D176)
+- [x] Matching that suggests income, expense, transfer or invoice by amount, date and narration.
       Rules such as "narration contains AWS → Software". Each line can be accepted or turned into
-      a new entry.
-- [ ] Reconciliation view: statement balance against book balance, unreconciled items, and a period lock.
+      a new entry. (D177, D178)
+- [x] Reconciliation view: statement balance against book balance, unreconciled items, and a period lock. (D179)
 - [ ] Later (v2.1): automatic bank feeds through an Account Aggregator partner.
 
 **Accept:**
 - Each sample statement imports without errors.
 - Reconciled balances equal the statement balances.
 - Rules apply to new lines.
+
+**Status (30 Nov 2026):** built. Tests read each bank's layout (preamble and footer skipped), amounts in
+their usual forms, an Excel statement, refuse PDFs, import through HTTP, skip every line on re-import,
+catch a swapped mapping by the running balance, map an unknown layout by hand, apply rules to new lines
+(ignore and expense), suggest and match an existing entry, turn lines into a receipt, an expense,
+income and a transfer, reconcile only when the books agree with the statement and then lock the account
+until undone, and check every route's permissions (tests/Feature/Bank). **Waiting on the owner:** sample
+statements from each bank actually used, to confirm the layouts (the first acceptance line).
 
 ## Phase 16: CA / accountant portal and exports
 
