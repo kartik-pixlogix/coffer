@@ -23,7 +23,7 @@ final class SitemapController extends Controller
         '/billing', '/notifications', '/search', '/invites', '/access-requests', '/login', '/logout',
         '/forgot-password', '/reset-password', '/two-factor-challenge',
         '/email', '/user', '/auth', '/session', '/stripe', '/storage', '/balance-sheet',
-        '/trial-balance', '/profit-and-loss', '/cash-flow', '/journal', '/chart-of-accounts', '/audit-trail', '/tax', '/invoices', '/quotes', '/recurring-invoices', '/clients', '/receivables', '/exchange-rates', '/webhooks',
+        '/trial-balance', '/profit-and-loss', '/cash-flow', '/journal', '/chart-of-accounts', '/audit-trail', '/tax', '/invoices', '/quotes', '/recurring-invoices', '/clients', '/receivables', '/bank', '/exchange-rates', '/webhooks',
         '/_inertia', '/dev', '/up',
     ];
 

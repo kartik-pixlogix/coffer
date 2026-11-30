@@ -8,6 +8,7 @@ import {
     CreditCard,
     FileSpreadsheet,
     FileText,
+    Banknote,
     HandCoins,
     History,
     Percent,
@@ -33,6 +34,7 @@ import { index as expensesIndex } from '@/routes/expenses';
 import { index as incomeIndex } from '@/routes/income';
 import { index as invoicesIndex } from '@/routes/invoices';
 import { index as receivablesIndex } from '@/routes/receivables';
+import { index as bankIndex } from '@/routes/bank';
 import { index as notificationsIndex } from '@/routes/notifications';
 import { index as loansIndex } from '@/routes/partner-loans';
 import { index as partnersIndex } from '@/routes/partners';
@@ -121,6 +123,12 @@ const RAIL: RailItem[][] = [
             label: 'Receivables',
             icon: HandCoins,
             href: receivablesIndex().url,
+        },
+        {
+            page: 'bank',
+            label: 'Bank',
+            icon: Banknote,
+            href: bankIndex().url,
         },
         {
             page: 'capital_accounts',
@@ -343,6 +351,7 @@ export function phoneMenuGroups(
                 ...page('expenses'),
                 ...page('invoices'),
                 ...page('receivables'),
+                ...page('bank'),
                 ...page('capital_accounts'),
                 ...page('partner_loans'),
                 ...page('settlements'),
