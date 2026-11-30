@@ -447,18 +447,28 @@ statements from each bank actually used, to confirm the layouts (the first accep
 ## Phase 16: CA / accountant portal and exports
 
 **Owner inputs:** the Tally version the CA uses; a pilot CA.
+**Not given yet (30 Nov 2026):** the Tally file follows the import format TallyPrime and Tally.ERP 9
+share; the referral discount defaults to 10% (a Stripe coupon to set up).
 
-- [ ] New "Accountant" role:
+- [x] New "Accountant" role: (D181)
       - read-only access to books, reports, the audit trail and exports, and no vault;
       - can be invited to several companies and workspaces, with one switcher across clients.
-- [ ] Tally export (XML vouchers and masters) and Zoho Books/Excel export.
-- [ ] Year-end pack as one ZIP: trial balance, Schedule III statements, ledgers, GST/TDS summaries
-      and the audit trail.
-- [ ] CA referral: a referral link and a discount for the CA's clients (in billing).
+- [x] Tally export (XML vouchers and masters) and Zoho Books/Excel export. (D182)
+- [x] Year-end pack as one ZIP: trial balance, Schedule III statements, ledgers, GST/TDS summaries
+      and the audit trail. (D183)
+- [x] CA referral: a referral link and a discount for the CA's clients (in billing). (D184)
 
 **Accept:**
 - The pilot CA imports a month into Tally without errors.
 - The Accountant role can't change anything or open the vault (tests per route).
+
+**Status (30 Nov 2026):** built. Tests check the Accountant opens the books, reports, tax, audit trail
+and exports but not the vault, settings, team or timesheets; walk every company route that changes
+something and see each refused; check an accountant takes no seat; parse the Tally file (ledgers
+under their groups, every voucher balancing in Tally's signs); download each export and see it in
+the audit trail; unpack the year-end ZIP; and follow a referral link to a referred workspace and its
+coupon (tests/Feature/Accountant). **Waiting on the owner:** a pilot CA to import a month into their
+Tally (the first acceptance line), the Tally version, and the referral discount (Stripe coupon).
 
 ## Phase 17: Compliance calendar and partner statements
 

@@ -303,6 +303,9 @@ A failure is logged at `critical`. Run it by hand after any change to backups.
   hash-chained with a key derived from `APP_KEY`. Rotating `APP_KEY`? Keep the old one in
   `APP_PREVIOUS_KEYS`, or older audit rows stop verifying. `coffer:audit-verify` runs nightly at
   02:45; a broken chain emails the company's Admins and shows on `/health`.
+- **Accountant and exports** (D181–D184): set `BILLING_REFERRAL_COUPON` to a Stripe coupon id for the CA
+  referral discount (empty means none) and `BILLING_REFERRAL_DISCOUNT_PCT` to the % it gives. The
+  year-end pack is built in the request (a few seconds for a year); PHP's zip extension is required.
 - **Bank** (D176–D180): uploads (CSV/XLSX up to 5 MB) need `upload_max_filesize` and `post_max_size` of at
   least 6 MB. Grant `action.bank.manage` to whoever reconciles (Admins have it).
 - **Multi-currency** (D171–D175): the migration adds currencies, foreign amounts and the LUT, refund,
