@@ -67,6 +67,8 @@ final class LedgerPoster
                 'date' => $entry->date->toDateString(),
                 'debit_paise' => $line->debit,
                 'credit_paise' => $line->credit,
+                'foreign_currency' => $line->currency,
+                'foreign_minor' => $line->foreignMinor,
                 'partner_id' => $line->partnerId,
                 'side_id' => $line->sideId,
                 'member_id' => $line->memberId,
@@ -133,6 +135,8 @@ final class LedgerPoster
                     $line->side_id,
                     $line->member_id,
                     $line->project_id,
+                    $line->foreign_currency,
+                    $line->foreign_minor === null ? null : -$line->foreign_minor,
                 ))
                 ->all();
             $lines = array_values($lines);

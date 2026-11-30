@@ -167,6 +167,31 @@ final class ChartOfAccounts
      * Where bad debts are written off (D169), made when first needed. An ordinary category, not
      * a system one: `system` marks Salary in the reports.
      */
+    /** IGST paid on exports and claimed back (D174). */
+    public function gstRefund(Company $company): Account
+    {
+        return $this->account($company->id, AccountRole::GstRefund, 'tax_key', 'igst_refund', 'IGST refund due');
+    }
+
+    /** Exchange gain (income) and loss (expense) (D173): ordinary categories, made when first needed. */
+    public function fxGainCategory(Company $company): Category
+    {
+        /** @var Category */
+        return Category::query()->withoutGlobalScope('company')->firstOrCreate(
+            ['company_id' => $company->id, 'kind' => CategoryKind::Income->value, 'name' => Category::FX_GAIN],
+            ['system' => false, 'position' => 98],
+        );
+    }
+
+    public function fxLossCategory(Company $company): Category
+    {
+        /** @var Category */
+        return Category::query()->withoutGlobalScope('company')->firstOrCreate(
+            ['company_id' => $company->id, 'kind' => CategoryKind::Expense->value, 'name' => Category::FX_LOSS],
+            ['system' => false, 'position' => 98],
+        );
+    }
+
     public function badDebtsCategory(Company $company): Category
     {
         /** @var Category */

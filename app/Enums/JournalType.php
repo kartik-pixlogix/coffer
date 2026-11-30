@@ -29,6 +29,10 @@ enum JournalType: string
     case Receipt = 'receipt';
     case CreditNote = 'credit_note';
     case WriteOff = 'write_off';
+    /** Multi-currency (D172, D175) and export refunds (D174). */
+    case FxConversion = 'fx_conversion';
+    case FxRevaluation = 'fx_revaluation';
+    case GstRefund = 'gst_refund';
 
     public function label(): string
     {
@@ -51,6 +55,9 @@ enum JournalType: string
             self::Receipt => 'Receipt',
             self::CreditNote => 'Credit note',
             self::WriteOff => 'Bad debt written off',
+            self::FxConversion => 'Currency conversion',
+            self::FxRevaluation => 'Exchange revaluation',
+            self::GstRefund => 'IGST refund',
         };
     }
 
@@ -77,6 +84,9 @@ enum JournalType: string
             self::Receipt => 'RCT',
             self::CreditNote => 'CRN',
             self::WriteOff => 'WOF',
+            self::FxConversion => 'FXC',
+            self::FxRevaluation => 'FXR',
+            self::GstRefund => 'GRF',
         };
     }
 }

@@ -20,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable $date
  * @property int $debit_paise
  * @property int $credit_paise
+ * @property string|null $foreign_currency
+ * @property int|null $foreign_minor
  * @property int|null $partner_id
  * @property int|null $side_id
  * @property int|null $member_id

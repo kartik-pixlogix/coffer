@@ -43,6 +43,7 @@ final class ChartOfAccountsController extends Controller
         'rcm_payable' => 'GST payable (reverse charge)',
         'tds_payable' => 'TDS payable',
         'receivable' => 'Trade receivable',
+        'gst_refund' => 'IGST refund due',
     ];
 
     public function index(Request $request, CurrentCompany $current): Response
@@ -88,7 +89,7 @@ final class ChartOfAccountsController extends Controller
             ['key' => 'partner_current', 'title' => 'Partner current accounts', 'heading' => 'Current assets or current liabilities, by balance', 'note' => 'A debit balance means the partner holds company money (an advance); a credit balance means the company owes the partner.', 'accounts' => $of(AccountRole::PartnerCurrent)],
             ['key' => 'receivables', 'title' => 'Trade receivables', 'heading' => 'Current assets', 'note' => 'What each client owes on invoices (sundry debtors).', 'accounts' => $of(AccountRole::Receivable)],
             ['key' => 'cash', 'title' => 'Cash and cash equivalents', 'heading' => 'Current assets', 'note' => null, 'accounts' => $of(AccountRole::Money)],
-            ['key' => 'taxes', 'title' => 'Duties and taxes', 'heading' => 'Current assets (credits) and current liabilities (dues)', 'note' => 'GST input credit and TDS receivable are claimed back; GST output, reverse-charge GST and TDS payable are owed to the government.', 'accounts' => $of(...AccountRole::TAX)],
+            ['key' => 'taxes', 'title' => 'Duties and taxes', 'heading' => 'Current assets (credits) and current liabilities (dues)', 'note' => 'GST input credit, TDS receivable and IGST refunds on exports are claimed back; GST output, reverse-charge GST and TDS payable are owed to the government.', 'accounts' => $of(...AccountRole::TAX)],
         ];
 
         foreach (ScheduleLine::cases() as $line) {

@@ -35,12 +35,13 @@ final class SettlementCalculator
     private const array HOLDINGS = [
         AccountRole::Money, AccountRole::PartnerCurrent, AccountRole::ReimbursementsPayable,
         AccountRole::GstInput, AccountRole::TdsReceivable, AccountRole::GstOutput, AccountRole::RcmPayable, AccountRole::TdsPayable,
-        AccountRole::Receivable,
+        AccountRole::Receivable, AccountRole::GstRefund,
     ];
 
     private const array CASH_TYPES = [
         JournalType::Income, JournalType::Expense, JournalType::Salary, JournalType::Reimbursement, JournalType::GstPayment, JournalType::TdsChallan,
         JournalType::Invoice, JournalType::Receipt, JournalType::CreditNote, JournalType::WriteOff,
+        JournalType::FxConversion, JournalType::FxRevaluation, JournalType::GstRefund,
     ];
 
     public function calculate(Company $company, Period $period): SettlementResult
@@ -78,7 +79,8 @@ final class SettlementCalculator
             $flows[$id] ??= $blank;
 
             match ($type) {
-                JournalType::Income, JournalType::Receipt => $flows[$id]['collected'] += $net,
+                // An exchange gain on a side's foreign money, or a refund into its account, is money it holds (D172, D174).
+                JournalType::Income, JournalType::Receipt, JournalType::FxConversion, JournalType::FxRevaluation, JournalType::GstRefund => $flows[$id]['collected'] += $net,
                 // A side paying the firm's GST or TDS paid for the pool, like an expense (D161).
                 JournalType::Expense, JournalType::Salary, JournalType::GstPayment, JournalType::TdsChallan => $flows[$id]['paid'] -= $net,
                 JournalType::Reimbursement => $flows[$id]['reimbursed'] += $net,

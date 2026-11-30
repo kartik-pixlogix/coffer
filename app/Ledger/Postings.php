@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Ledger;
 
+use App\Enums\AccountRole;
 use App\Enums\CategoryKind;
+use App\Enums\Currency;
 use App\Enums\JournalType;
 use App\Enums\TdsSection;
 use App\Ledger\Exceptions\LedgerException;
+use App\Models\Account;
 use App\Models\Category;
 use App\Models\Client;
 use App\Models\Company;
@@ -20,6 +23,7 @@ use App\Models\User;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * One method per row of spec §4.2. Each builds the lines with the dimensions that
@@ -272,14 +276,18 @@ final class Postings
      *
      * @param  array{cgst: int, sgst: int, igst: int}  $heads
      */
-    public function invoice(Company $company, CarbonImmutable $date, Client $client, Category $category, int $taxable, array $heads, ?Partner $broughtBy = null, ?int $projectId = null, ?string $memo = null, ?Model $source = null, ?User $by = null): JournalEntry
+    public function invoice(Company $company, CarbonImmutable $date, Client $client, Category $category, int $taxable, array $heads, ?Partner $broughtBy = null, ?int $projectId = null, ?string $memo = null, ?Model $source = null, ?User $by = null, int $refundable = 0): JournalEntry
     {
         $this->assertKind($category, CategoryKind::Income);
 
-        $lines = [
-            LineData::debit($this->chart->receivable($client), $taxable + array_sum($heads), projectId: $projectId),
-            LineData::credit($this->chart->income($category), $taxable, partnerId: $broughtBy?->id, sideId: $broughtBy?->side_id, projectId: $projectId),
-        ];
+        // IGST on an export with payment (D174) isn't billed: it is due back from the government.
+        $lines = [LineData::debit($this->chart->receivable($client), $taxable + array_sum($heads) - $refundable, projectId: $projectId)];
+
+        if ($refundable > 0) {
+            $lines[] = LineData::debit($this->chart->gstRefund($company), $refundable);
+        }
+
+        $lines[] = LineData::credit($this->chart->income($category), $taxable, partnerId: $broughtBy?->id, sideId: $broughtBy?->side_id, projectId: $projectId);
 
         foreach ($heads as $head => $amount) {
             if ($amount > 0) {
@@ -292,17 +300,26 @@ final class Postings
 
     /**
      * Money received against an invoice (D169): Dr M for what arrived, Dr TDS receivable for
-     * what the client held back, Cr the client's receivable for both.
+     * what the client held back, Cr the client's receivable for what it settles. A foreign-
+     * currency invoice (D173) is settled at its own rate (`$settled`); the difference is the
+     * realised exchange gain or loss, attributed like the invoice's income. Into a foreign-
+     * currency account the line carries the foreign amount too.
      */
-    public function receipt(Company $company, CarbonImmutable $date, Client $client, int $amount, int $tds, MoneyAccount $into, ?string $memo = null, ?Model $source = null, ?User $by = null): JournalEntry
+    public function receipt(Company $company, CarbonImmutable $date, Client $client, int $amount, int $tds, MoneyAccount $into, ?string $memo = null, ?Model $source = null, ?User $by = null, ?int $settled = null, ?int $foreignMinor = null, ?Partner $broughtBy = null, ?int $projectId = null): JournalEntry
     {
-        $lines = [LineData::debit($this->chart->money($into), $amount, sideId: $into->side_id)];
+        $money = LineData::debit($this->chart->money($into), $amount, sideId: $into->side_id);
+        $lines = [$foreignMinor !== null && ! $into->currency->isHome() ? $money->inCurrency($into->currency->value, $foreignMinor) : $money];
 
         if ($tds > 0) {
             $lines[] = LineData::debit($this->chart->tdsReceivable($company), $tds);
         }
 
-        $lines[] = LineData::credit($this->chart->receivable($client), $amount + $tds);
+        $settled ??= $amount + $tds;
+        $lines[] = LineData::credit($this->chart->receivable($client), $settled);
+
+        if (($fx = $this->exchangeLine($company, $amount + $tds - $settled, $broughtBy, $projectId)) !== null) {
+            $lines[] = $fx;
+        }
 
         return $this->post($company, $date, JournalType::Receipt, $lines, $memo, $source, $by);
     }
@@ -313,7 +330,7 @@ final class Postings
      *
      * @param  array{cgst: int, sgst: int, igst: int}  $heads
      */
-    public function creditNote(Company $company, CarbonImmutable $date, Client $client, Category $category, int $taxable, array $heads, ?Partner $broughtBy = null, ?int $projectId = null, ?string $memo = null, ?Model $source = null, ?User $by = null): JournalEntry
+    public function creditNote(Company $company, CarbonImmutable $date, Client $client, Category $category, int $taxable, array $heads, ?Partner $broughtBy = null, ?int $projectId = null, ?string $memo = null, ?Model $source = null, ?User $by = null, int $refundable = 0, ?int $settled = null): JournalEntry
     {
         $this->assertKind($category, CategoryKind::Income);
 
@@ -325,7 +342,19 @@ final class Postings
             }
         }
 
-        $lines[] = LineData::credit($this->chart->receivable($client), $taxable + array_sum($heads), projectId: $projectId);
+        // IGST claimed back on an export comes off what is due back, not off the client (D174).
+        if ($refundable > 0) {
+            $lines[] = LineData::credit($this->chart->gstRefund($company), $refundable);
+        }
+
+        $natural = $taxable + array_sum($heads) - $refundable;
+        $settled ??= $natural;
+        $lines[] = LineData::credit($this->chart->receivable($client), $settled, projectId: $projectId);
+
+        // The last credit on a foreign-currency invoice clears what's left of it; a paisa of rounding is exchange.
+        if (($fx = $this->exchangeLine($company, $natural - $settled, $broughtBy, $projectId)) !== null) {
+            $lines[] = $fx;
+        }
 
         return $this->post($company, $date, JournalType::CreditNote, $lines, $memo, $source, $by);
     }
@@ -337,6 +366,73 @@ final class Postings
             LineData::debit($this->chart->expense($this->chart->badDebtsCategory($company)), $amount, partnerId: $broughtBy?->id, sideId: $broughtBy?->side_id, projectId: $projectId),
             LineData::credit($this->chart->receivable($client), $amount, projectId: $projectId),
         ], $memo, $source, $by);
+    }
+
+    /**
+     * Foreign currency sold for rupees (D172): Dr the rupee account for what the bank paid, Cr the
+     * foreign-currency account at what the amount cost (with the foreign amount), and the
+     * difference to exchange gain or loss. Both accounts are the same side's, so a JV's holdings
+     * move only by the gain or loss.
+     */
+    public function fxConversion(Company $company, CarbonImmutable $date, MoneyAccount $from, MoneyAccount $to, int $minor, int $paise, int $carrying, ?string $memo = null, ?Model $source = null, ?User $by = null): JournalEntry
+    {
+        $lines = [
+            LineData::debit($this->chart->money($to), $paise, sideId: $to->side_id),
+            LineData::credit($this->chart->money($from), $carrying, sideId: $from->side_id)->inCurrency($from->currency->value, -$minor),
+        ];
+
+        if (($fx = $this->exchangeLine($company, $paise - $carrying, null, null)) !== null) {
+            $lines[] = $fx;
+        }
+
+        return $this->post($company, $date, JournalType::FxConversion, $lines, $memo, $source, $by);
+    }
+
+    /** An IGST refund on exports received (D174): Dr money, Cr IGST refund due. */
+    public function gstRefund(Company $company, CarbonImmutable $date, int $amount, MoneyAccount $into, ?string $memo = null, ?Model $source = null, ?User $by = null): JournalEntry
+    {
+        return $this->post($company, $date, JournalType::GstRefund, [
+            LineData::debit($this->chart->money($into), $amount, sideId: $into->side_id),
+            LineData::credit($this->chart->gstRefund($company), $amount),
+        ], $memo, $source, $by);
+    }
+
+    /**
+     * Foreign balances restated at a closing rate (D175): each receivable or foreign-currency
+     * account up (Dr) or down (Cr) by its adjustment, the net to exchange gain or loss.
+     *
+     * @param  list<array{account: Account, moneyAccount: MoneyAccount|null, adjustment: int}>  $adjustments
+     */
+    public function fxRevaluation(Company $company, CarbonImmutable $date, array $adjustments, ?string $memo = null, ?Model $source = null, ?User $by = null): JournalEntry
+    {
+        $lines = [];
+        $net = 0;
+
+        foreach ($adjustments as $a) {
+            $amount = $a['adjustment'];
+            $line = $amount >= 0 ? LineData::debit($a['account'], $amount, sideId: $a['moneyAccount']?->side_id) : LineData::credit($a['account'], -$amount, sideId: $a['moneyAccount']?->side_id);
+            $lines[] = $a['moneyAccount'] !== null ? $line->inCurrency($a['moneyAccount']->currency->value, 0) : $line;
+            $net += $amount;
+        }
+
+        if (($fx = $this->exchangeLine($company, $net, null, null)) !== null) {
+            $lines[] = $fx;
+        }
+
+        return $this->post($company, $date, JournalType::FxRevaluation, $lines, $memo, $source, $by);
+    }
+
+    /**
+     * The line that balances an exchange difference: what the other lines leave over on the debit
+     * side is a gain (Cr Exchange gain), on the credit side a loss (Dr Exchange loss).
+     */
+    private function exchangeLine(Company $company, int $debitsOverCredits, ?Partner $broughtBy, ?int $projectId): ?LineData
+    {
+        return match (true) {
+            $debitsOverCredits > 0 => LineData::credit($this->chart->income($this->chart->fxGainCategory($company)), $debitsOverCredits, partnerId: $broughtBy?->id, sideId: $broughtBy?->side_id, projectId: $projectId),
+            $debitsOverCredits < 0 => LineData::debit($this->chart->expense($this->chart->fxLossCategory($company)), -$debitsOverCredits, partnerId: $broughtBy?->id, sideId: $broughtBy?->side_id, projectId: $projectId),
+            default => null,
+        };
     }
 
     /**
@@ -421,6 +517,17 @@ final class Postings
     /** @param list<LineData> $lines */
     private function post(Company $company, CarbonImmutable $date, JournalType $type, array $lines, ?string $memo, ?Model $source, ?User $by): JournalEntry
     {
+        // A foreign-currency account (D172) only moves with its foreign amount, so what it holds stays right.
+        foreach ($lines as $line) {
+            if ($line->account->role === AccountRole::Money && $line->currency === null && $line->account->money_account_id !== null) {
+                $currency = DB::table('money_accounts')->where('id', $line->account->money_account_id)->value('currency');
+
+                if (is_string($currency) && $currency !== Currency::INR->value) {
+                    throw new LedgerException('“'.$line->account->name.'” holds '.$currency.'. It takes receipts in '.$currency.' and conversions to rupees; pay from a rupee account.');
+                }
+            }
+        }
+
         return $this->poster->post($company, new EntryData($date, $type, $lines, $memo, $source, $by));
     }
 }

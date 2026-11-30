@@ -37,6 +37,11 @@ class Category extends Model
     /** Invoices written off post here (D169). */
     public const string BAD_DEBTS = 'Bad debts';
 
+    /** Realised and restated exchange differences (D173, D175). */
+    public const string FX_GAIN = 'Exchange gain';
+
+    public const string FX_LOSS = 'Exchange loss';
+
     /** @var array<string, list<string>> */
     public const array DEFAULTS = [
         'income' => ['Project', 'Product', 'Consulting', 'Other'],

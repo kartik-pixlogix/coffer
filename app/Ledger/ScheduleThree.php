@@ -52,7 +52,7 @@ final class ScheduleThree
         $receivables = $notes->add('Trade receivables', fn (array $a) => $a['role'] === AccountRole::Receivable->value, credit: false, subtitle: 'Unsecured, considered good: invoices not yet paid, by client', skipEmpty: true);
         $cash = $notes->add('Cash and cash equivalents', fn (array $a) => $a['role'] === AccountRole::Money->value, credit: false);
         $advances = $notes->add('Short-term loans and advances', fn (array $a) => ($a['role'] === AccountRole::PartnerCurrent->value && $a['balance'] > 0)
-            || in_array($a['role'], [AccountRole::GstInput->value, AccountRole::TdsReceivable->value], true), credit: false, subtitle: 'Amounts held by partners on behalf of the firm, and balances with government authorities (GST input credit, TDS receivable)');
+            || in_array($a['role'], [AccountRole::GstInput->value, AccountRole::TdsReceivable->value, AccountRole::GstRefund->value], true), credit: false, subtitle: 'Amounts held by partners on behalf of the firm, and balances with government authorities (GST input credit, TDS receivable, IGST refund due)');
 
         $line = fn (array $note, string $label) => ['label' => $label, 'note' => $note['number'], 'amount' => $note['total'], 'previous' => $note['previousTotal']];
 

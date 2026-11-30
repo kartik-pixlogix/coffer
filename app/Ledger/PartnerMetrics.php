@@ -33,6 +33,7 @@ final class PartnerMetrics
         $figures = array_map(fn () => self::BLANK, $effective);
         $bySide = [];
         $unattributed = 0;
+        $sharedIncome = 0;
 
         $rows = Lines::profitAndLoss($company, $period)
             ->leftJoin('categories as c', 'c.id', '=', 'a.category_id')
@@ -52,6 +53,9 @@ final class PartnerMetrics
             if ($row->role === AccountRole::Income->value) {
                 if ($partner !== null) {
                     $figures[$partner]['revenue'] -= $spent;
+                } else {
+                    // Income nobody brought in (an exchange gain on a conversion, D172) is everyone's, by equity.
+                    $sharedIncome -= $spent;
                 }
 
                 continue;
@@ -85,6 +89,11 @@ final class PartnerMetrics
             foreach (Rounding::largestRemainder($unattributed, $effective) as $id => $part) {
                 $figures[$id] ??= self::BLANK;
                 $figures[$id]['other'] += $part;
+            }
+
+            foreach (Rounding::largestRemainder($sharedIncome, $effective) as $id => $part) {
+                $figures[$id] ??= self::BLANK;
+                $figures[$id]['revenue'] += $part;
             }
         }
 

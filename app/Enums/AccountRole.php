@@ -15,7 +15,7 @@ namespace App\Enums;
 enum AccountRole: string
 {
     /** The tax accounts (D161). */
-    public const array TAX = [self::GstInput, self::TdsReceivable, self::GstOutput, self::RcmPayable, self::TdsPayable];
+    public const array TAX = [self::GstInput, self::TdsReceivable, self::GstOutput, self::RcmPayable, self::TdsPayable, self::GstRefund];
 
     case Money = 'money';
     case PartnerCurrent = 'partner_current';
@@ -30,11 +30,13 @@ enum AccountRole: string
     case RcmPayable = 'rcm_payable';
     case TdsPayable = 'tds_payable';
     case Receivable = 'receivable';
+    /** IGST paid on exports, due back from the government (D174). */
+    case GstRefund = 'gst_refund';
 
     public function type(): AccountType
     {
         return match ($this) {
-            self::Money, self::PartnerCurrent, self::GstInput, self::TdsReceivable, self::Receivable => AccountType::Asset,
+            self::Money, self::PartnerCurrent, self::GstInput, self::TdsReceivable, self::Receivable, self::GstRefund => AccountType::Asset,
             self::LoansPayable, self::ReimbursementsPayable, self::GstOutput, self::RcmPayable, self::TdsPayable => AccountType::Liability,
             self::Capital => AccountType::Equity,
             self::Income => AccountType::Income,
@@ -58,6 +60,7 @@ enum AccountRole: string
             self::RcmPayable => '2210',
             self::TdsPayable => '2300',
             self::Receivable => '1100',
+            self::GstRefund => '1310',
         };
     }
 

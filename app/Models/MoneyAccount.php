@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\Currency;
 use App\Enums\MoneyAccountKind;
 use App\Models\Concerns\Audited;
 use App\Models\Concerns\BelongsToCompany;
@@ -22,12 +23,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $side_id
  * @property string $name
  * @property MoneyAccountKind $kind
+ * @property Currency $currency INR, or the foreign currency an EEFC account holds (D172)
  * @property string|null $bank_label
  * @property int $position
  * @property CarbonImmutable|null $archived_at
  * @property-read Side|null $side
  */
-#[Fillable(['company_id', 'side_id', 'name', 'kind', 'bank_label', 'position', 'archived_at'])]
+#[Fillable(['company_id', 'side_id', 'name', 'kind', 'currency', 'bank_label', 'position', 'archived_at'])]
 class MoneyAccount extends Model
 {
     use Audited;
@@ -39,9 +41,12 @@ class MoneyAccount extends Model
     {
         return [
             'kind' => MoneyAccountKind::class,
+            'currency' => Currency::class,
             'archived_at' => 'datetime',
         ];
     }
+
+    protected $attributes = ['currency' => 'INR'];
 
     /** @return BelongsTo<Side, $this> */
     public function side(): BelongsTo

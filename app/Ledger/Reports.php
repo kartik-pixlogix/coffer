@@ -138,7 +138,7 @@ final class Reports
                     : $liabilities[] = ['name' => $row->name, 'amount' => -$balance],
                 AccountRole::LoansPayable, AccountRole::ReimbursementsPayable => $liabilities[] = ['name' => $row->name, 'amount' => -$balance],
                 // Tax (D161): credits to claim are assets, tax owed is a liability.
-                AccountRole::GstInput, AccountRole::TdsReceivable => $assets[] = ['name' => $row->name, 'amount' => $balance],
+                AccountRole::GstInput, AccountRole::TdsReceivable, AccountRole::GstRefund => $assets[] = ['name' => $row->name, 'amount' => $balance],
                 // What clients owe on invoices (D166); a client paid in advance would show as a negative asset.
                 AccountRole::Receivable => $assets[] = ['name' => $row->name, 'amount' => $balance],
                 AccountRole::GstOutput, AccountRole::RcmPayable, AccountRole::TdsPayable => $liabilities[] = ['name' => $row->name, 'amount' => -$balance],
