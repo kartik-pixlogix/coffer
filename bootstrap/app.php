@@ -38,8 +38,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->encryptCookies(except: [Theme::COOKIE, 'sidebar_state']);
 
-        // Stripe posts webhooks without a session; Cashier checks their signature instead (D80).
-        $middleware->validateCsrfTokens(except: ['stripe/*']);
+        // Stripe and Razorpay post webhooks without a session; their signatures are checked instead (D80, D169).
+        $middleware->validateCsrfTokens(except: ['stripe/*', 'webhooks/razorpay/*']);
 
         $middleware->web(append: [
             HandleAppearance::class,

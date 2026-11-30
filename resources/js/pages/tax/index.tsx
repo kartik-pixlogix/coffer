@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Check, Landmark, Receipt, Trash2 } from 'lucide-react';
+import { Check, Landmark, Receipt, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { ExportMenu } from '@/components/reports/statement-parts';
 import { PageHeader } from '@/components/shell/page-header';
@@ -22,6 +22,10 @@ import {
     store as storeGst,
 } from '@/routes/tax/gst-payments';
 import {
+    destroy as deleteRefund,
+    store as storeRefund,
+} from '@/routes/tax/gst-refunds';
+import {
     destroy as deleteTds,
     store as storeTds,
 } from '@/routes/tax/tds-challans';
@@ -35,6 +39,8 @@ type InvoiceLine = Figures & {
     gstin: string | null;
     stateName: string | null;
     ratePct: number;
+    /** Exports: WPAY (with IGST) or WOPAY (under LUT). */
+    type?: 'WPAY' | 'WOPAY';
 };
 type Option = { value: string; label: string };
 
@@ -53,6 +59,7 @@ type Props = {
         b2b: InvoiceLine[];
         b2c: (Figures & { stateName: string | null; ratePct: number })[];
         exports: InvoiceLine[];
+        credits: (InvoiceLine & { against: string | null })[];
         hsn: (Figures & {
             code: string;
             description: string | null;
@@ -125,6 +132,16 @@ type Props = {
         cashPaise: number;
         voucher: string | null;
     }[];
+    refunds: {
+        due: number;
+        rows: {
+            id: number;
+            receivedOn: string;
+            amount: number;
+            reference: string | null;
+            voucher: string | null;
+        }[];
+    };
     accounts: Option[];
     can: { manage: boolean };
     today: string;
@@ -170,7 +187,15 @@ function InvoiceTable({ rows, label }: { rows: InvoiceLine[]; label: string }) {
                     {rows.map((r, i) => (
                         <tr key={`${r.invoiceNo}-${i}`}>
                             <td>{formatDate(r.date)}</td>
-                            <td className="t-money-sm">{r.invoiceNo ?? '—'}</td>
+                            <td className="t-money-sm">
+                                {r.invoiceNo ?? '—'}
+                                {r.type && (
+                                    <span className="t-caption t-muted">
+                                        {' '}
+                                        · {r.type}
+                                    </span>
+                                )}
+                            </td>
                             <td>{r.party}</td>
                             <td className="sm-code">{r.gstin ?? '—'}</td>
                             <td>{r.stateName ?? '—'}</td>
@@ -211,8 +236,9 @@ export default function TaxPage(props: Props) {
         props;
     const [gstOpen, setGstOpen] = useState(false);
     const [tdsFor, setTdsFor] = useState<string | null>(null);
+    const [refundOpen, setRefundOpen] = useState(false);
     const [removing, setRemoving] = useState<{
-        kind: 'gst' | 'tds';
+        kind: 'gst' | 'tds' | 'refund';
         id: number;
         label: string;
     } | null>(null);
@@ -375,6 +401,27 @@ export default function TaxPage(props: Props) {
                         </h2>
                         <InvoiceTable rows={gstr1.exports} label="Exports" />
                     </section>
+                    {gstr1.credits.length > 0 && (
+                        <section
+                            className="cf-card sm-card"
+                            aria-labelledby="crn-h"
+                        >
+                            <h2 id="crn-h" className="cf-dot-title t-title">
+                                Credit notes
+                            </h2>
+                            <p className="t-caption t-muted">
+                                Taken off the month’s outward tax. Each shows
+                                the invoice it reduces.
+                            </p>
+                            <InvoiceTable
+                                rows={gstr1.credits.map((c) => ({
+                                    ...c,
+                                    invoiceNo: `${c.invoiceNo ?? ''} (against ${c.against ?? '—'})`,
+                                }))}
+                                label="Credit notes"
+                            />
+                        </section>
+                    )}
                     <section
                         className="cf-card sm-card"
                         aria-labelledby="hsn-h"
@@ -625,6 +672,61 @@ export default function TaxPage(props: Props) {
                             </div>
                         ))}
                     </section>
+
+                    {(props.refunds.due > 0 ||
+                        props.refunds.rows.length > 0) && (
+                        <section
+                            className="cf-card sm-card"
+                            aria-labelledby="rf-h"
+                        >
+                            <div className="cf-kv">
+                                <h2 id="rf-h" className="cf-dot-title t-title">
+                                    IGST refunds on exports
+                                </h2>
+                                {can.manage && props.refunds.due > 0 && (
+                                    <Button
+                                        variant="secondary"
+                                        icon={Undo2}
+                                        onClick={() => setRefundOpen(true)}
+                                    >
+                                        Record refund
+                                    </Button>
+                                )}
+                            </div>
+                            <p className="t-body m-0">
+                                Due back: {formatInr(props.refunds.due)}. IGST
+                                paid on exports without an LUT is claimed back
+                                (GST RFD-01); record it here when it arrives.
+                            </p>
+                            {props.refunds.rows.map((r) => (
+                                <div
+                                    key={r.id}
+                                    className="cf-inset cf-row tx-paid"
+                                >
+                                    <span className="t-body">
+                                        Refunded {formatDate(r.receivedOn)}:{' '}
+                                        {formatInr(r.amount)}
+                                        {r.reference ? ` · ${r.reference}` : ''}
+                                        {r.voucher ? ` · ${r.voucher}` : ''}
+                                    </span>
+                                    {can.manage && (
+                                        <IconButton
+                                            icon={Trash2}
+                                            size="sm"
+                                            aria-label={`Delete the refund of ${formatDate(r.receivedOn)}`}
+                                            onClick={() =>
+                                                setRemoving({
+                                                    kind: 'refund',
+                                                    id: r.id,
+                                                    label: `the refund of ${formatDate(r.receivedOn)}`,
+                                                })
+                                            }
+                                        />
+                                    )}
+                                </div>
+                            ))}
+                        </section>
+                    )}
                 </TabPanel>
 
                 <TabPanel value="tds" className="cf-stack tx-panel">
@@ -822,6 +924,12 @@ export default function TaxPage(props: Props) {
             {gstOpen && (
                 <GstPaymentModal {...props} onClose={() => setGstOpen(false)} />
             )}
+            {refundOpen && (
+                <GstRefundModal
+                    {...props}
+                    onClose={() => setRefundOpen(false)}
+                />
+            )}
             {tdsFor !== null && (
                 <TdsDepositModal
                     {...props}
@@ -844,7 +952,9 @@ export default function TaxPage(props: Props) {
                     const url =
                         removing.kind === 'gst'
                             ? deleteGst(removing.id).url
-                            : deleteTds(removing.id).url;
+                            : removing.kind === 'refund'
+                              ? deleteRefund(removing.id).url
+                              : deleteTds(removing.id).url;
                     router.delete(url, {
                         preserveScroll: true,
                         onFinish: () => setRemoving(null),
@@ -940,6 +1050,93 @@ function GstPaymentModal({
                 value={reference}
                 maxLength={32}
                 placeholder="Optional"
+                onChange={(e) => setReference(e.target.value)}
+                error={errors.reference}
+            />
+        </Modal>
+    );
+}
+
+function GstRefundModal({
+    refunds,
+    accounts,
+    today,
+    onClose,
+}: Props & { onClose: () => void }) {
+    const [amount, setAmount] = useState<number | null>(refunds.due);
+    const [on, setOn] = useState(today);
+    const [account, setAccount] = useState(accounts[0]?.value ?? '');
+    const [reference, setReference] = useState('');
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [saving, setSaving] = useState(false);
+
+    const save = () =>
+        router.post(
+            storeRefund().url,
+            {
+                received_on: on,
+                amount_paise: amount ?? 0,
+                money_account_id: account,
+                reference: reference.trim() || null,
+            },
+            {
+                preserveScroll: true,
+                onStart: () => setSaving(true),
+                onFinish: () => setSaving(false),
+                onSuccess: onClose,
+                onError: setErrors,
+            },
+        );
+
+    return (
+        <Modal
+            open
+            onOpenChange={(open) => !open && onClose()}
+            title="Record IGST refund"
+            subtitle={`${formatInr(refunds.due)} due back on exports`}
+            icon={Undo2}
+            size="sm"
+            footer={
+                <>
+                    <Button variant="secondary" size="lg" onClick={onClose}>
+                        Cancel
+                    </Button>
+                    <Button
+                        variant="primary"
+                        size="lg"
+                        disc={Check}
+                        loading={saving}
+                        onClick={save}
+                    >
+                        Record
+                    </Button>
+                </>
+            }
+        >
+            <AmountInput
+                label="Amount refunded"
+                value={amount}
+                onValueChange={setAmount}
+                error={errors.amount_paise}
+            />
+            <DatePicker
+                label="Received on"
+                value={on}
+                onValueChange={(d) => d && setOn(d)}
+                error={errors.received_on}
+            />
+            <Select
+                label="Into"
+                value={account}
+                options={accounts}
+                onChange={(e) => setAccount(e.target.value)}
+                error={errors.money_account_id}
+            />
+            <TextInput
+                label="Reference"
+                value={reference}
+                maxLength={64}
+                placeholder="RFD-06 order number"
                 onChange={(e) => setReference(e.target.value)}
                 error={errors.reference}
             />

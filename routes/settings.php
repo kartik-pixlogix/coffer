@@ -5,6 +5,7 @@ use App\Http\Controllers\Settings\CategoriesController;
 use App\Http\Controllers\Settings\CompanyController;
 use App\Http\Controllers\Settings\CompanyLifecycleController;
 use App\Http\Controllers\Settings\InvitesController;
+use App\Http\Controllers\Settings\InvoicingController;
 use App\Http\Controllers\Settings\MembersController;
 use App\Http\Controllers\Settings\PartnersController;
 use App\Http\Controllers\Settings\ProjectsController;
@@ -84,4 +85,7 @@ Route::middleware(['auth', 'verified', 'company', 'page:settings'])->prefix('set
 Route::middleware(['auth', 'verified', 'company', 'page:settings'])->prefix('settings')->group(function () {
     Route::get('tax', [TaxController::class, 'index'])->name('settings.tax');
     Route::put('tax', [TaxController::class, 'update'])->name('settings.tax.update');
+    // Settings › Invoicing (D170): terms, what invoices print, reminders and Razorpay keys.
+    Route::get('invoicing', [InvoicingController::class, 'index'])->name('settings.invoicing');
+    Route::put('invoicing', [InvoicingController::class, 'update'])->middleware('throttle:30,1')->name('settings.invoicing.update');
 });

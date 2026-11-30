@@ -36,6 +36,7 @@ const PUBLIC_ROUTES = [
     'broken-links.store' => '404 page "tell us" (throttled, logs only)',
     'cashier.webhook' => 'Stripe webhook, signature-checked by Cashier (CSRF-exempt)',
     'cashier.payment' => 'Cashier payment confirmation page, signed redirect URL',
+    'webhooks.razorpay' => 'Razorpay payment-link webhook: per-company token in the URL, HMAC-SHA256 signature checked (D169), CSRF-exempt',
     'storage.local' => 'local disk temporary URLs, signature-checked by the framework',
     'storage.local.upload' => 'local disk temporary upload URLs, signature-checked by the framework',
     'health' => 'deep health check: bearer token or platform admin, checked in the controller (404 otherwise, D97)',

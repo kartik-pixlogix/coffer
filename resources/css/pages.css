@@ -8286,3 +8286,223 @@ fieldset.cf-field:not(#\#) {
     gap: 12px;
 }
 /* tax: end */
+
+/* invoicing: invoices, quotes, clients, receivables (D165–D170, no board: the Income and Statements look) */
+.iv-kpis:not(#\#) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--space-4);
+}
+
+.iv-card:not(#\#) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+}
+
+.iv-grid:not(#\#) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--space-4);
+}
+
+.iv-grid--2:not(#\#) {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.iv-lines:not(#\#) {
+    min-width: 900px;
+}
+
+.iv-lines:not(#\#) td {
+    vertical-align: top;
+}
+
+.iv-col-code:not(#\#) {
+    width: 112px;
+}
+
+.iv-col-qty:not(#\#) {
+    width: 88px;
+}
+
+.iv-col-unit:not(#\#) {
+    width: 84px;
+}
+
+.iv-col-price:not(#\#) {
+    width: 150px;
+}
+
+.iv-col-rate:not(#\#) {
+    width: 132px;
+}
+
+.iv-table:not(#\#) {
+    min-width: 640px;
+}
+
+.iv-under:not(#\#) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--space-4);
+}
+
+.iv-totals:not(#\#),
+.iv-mini:not(#\#) {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 0 0 auto;
+    min-width: 240px;
+}
+
+.iv-totals:not(#\#) > div,
+.iv-mini:not(#\#) > div,
+.iv-facts:not(#\#) > div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+}
+
+.iv-totals:not(#\#) dt,
+.iv-mini:not(#\#) dt,
+.iv-facts:not(#\#) dt {
+    color: var(--ink-secondary);
+}
+
+.iv-totals:not(#\#) dd,
+.iv-mini:not(#\#) dd,
+.iv-facts:not(#\#) dd {
+    margin: 0;
+}
+
+.iv-total:not(#\#) {
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+    font-weight: 600;
+}
+
+.iv-facts:not(#\#) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--space-3) var(--space-5);
+    margin: 0;
+}
+
+.iv-facts:not(#\#) > div {
+    flex-direction: column;
+    gap: 2px;
+}
+
+.iv-actions:not(#\#) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-3);
+}
+
+.iv-foot:not(#\#) {
+    text-align: right;
+}
+
+.iv-doc:not(#\#) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: var(--space-4);
+    align-items: start;
+}
+
+.iv-main:not(#\#),
+.iv-aside:not(#\#) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+}
+
+.iv-acts:not(#\#) {
+    gap: var(--space-2);
+}
+
+.iv-acts:not(#\#) > .cf-btn {
+    justify-content: flex-start;
+}
+
+.iv-pre:not(#\#) {
+    white-space: pre-line;
+}
+
+/* A second line under a cell's main text (Phase 14: the rupee value under a foreign amount). */
+.iv-block:not(#\#) {
+    display: block;
+}
+
+.iv-list:not(#\#) {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.iv-list:not(#\#) > li {
+    align-items: center;
+    justify-content: space-between;
+}
+
+.iv-break:not(#\#) {
+    word-break: break-all;
+}
+
+.iv-aging:not(#\#) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.iv-aging:not(#\#) > li {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr) 130px;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.iv-aging:not(#\#) > li > :last-child {
+    text-align: right;
+}
+
+.iv-aging-bar:not(#\#) {
+    height: 10px;
+    border-radius: var(--radius-full);
+    background: var(--surface-muted);
+    overflow: hidden;
+}
+
+.iv-aging-fill:not(#\#) {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--lime);
+}
+
+.iv-aging-fill--late:not(#\#) {
+    background: var(--negative);
+}
+
+@media (max-width: 900px) {
+    .iv-doc:not(#\#) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .iv-aging:not(#\#) > li {
+        grid-template-columns: 96px minmax(0, 1fr) 110px;
+    }
+}
+/* invoicing: end */

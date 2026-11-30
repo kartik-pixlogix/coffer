@@ -66,6 +66,7 @@ final class SettlementsController extends Controller
                 'capitalPaise' => $figures['capital'],
                 'personalPaise' => $figures['personal'],
                 'taxesPaise' => $figures['taxes'],
+                'receivablesPaise' => $figures['receivables'],
             ],
             'netProfitPaise' => $result->netProfit,
             'sides' => array_values(array_map(fn (SideSettlement $s) => [

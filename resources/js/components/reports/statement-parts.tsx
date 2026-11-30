@@ -371,6 +371,10 @@ const TYPE_LABELS: Record<string, string> = {
     fy_close: 'Year-end close',
     gst_payment: 'GST payment',
     tds_challan: 'TDS deposit',
+    invoice: 'Sales invoice',
+    receipt: 'Receipt',
+    credit_note: 'Credit note',
+    write_off: 'Bad debt written off',
 };
 
 /** What "Find the drift" found: each entry or account to look at. */

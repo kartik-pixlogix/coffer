@@ -7,7 +7,9 @@ import { index as billingRoute } from '@/routes/billing';
 import {
     categories as categoriesRoute,
     company as companyRoute,
+    invoicing as invoicingRoute,
     members as membersRoute,
+    moneyAccounts as moneyAccountsRoute,
     notifications as notificationsRoute,
     partners as partnersRoute,
     projects as projectsRoute,
@@ -24,8 +26,10 @@ export type SettingsTab =
     | 'partners'
     | 'sides'
     | 'categories'
+    | 'money-accounts'
     | 'projects'
     | 'tax'
+    | 'invoicing'
     | 'notifications'
     | 'billing';
 
@@ -58,7 +62,13 @@ const ITEMS: NavItem[] = [
         href: categoriesRoute().url,
     },
     { tab: 'projects', label: 'Projects', href: projectsRoute().url },
+    {
+        tab: 'money-accounts',
+        label: 'Money accounts',
+        href: moneyAccountsRoute().url,
+    },
     { tab: 'tax', label: 'Tax', href: taxRoute().url },
+    { tab: 'invoicing', label: 'Invoicing', href: invoicingRoute().url },
     {
         tab: 'notifications',
         label: 'Notifications',

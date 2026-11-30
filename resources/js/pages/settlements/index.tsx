@@ -56,6 +56,7 @@ type JvProps = {
         capitalPaise: number;
         personalPaise: number;
         taxesPaise: number;
+        receivablesPaise: number;
     };
     netProfitPaise: number;
     sides: SideSettlementRow[];
@@ -327,7 +328,8 @@ function JointVenture(props: JvProps) {
                                 balance.capitalAndLoansPaise -
                                 balance.capitalPaise -
                                 balance.personalPaise -
-                                balance.taxesPaise,
+                                balance.taxesPaise -
+                                balance.receivablesPaise,
                         }}
                     />
                 </article>

@@ -11,6 +11,8 @@ export type BalanceTerms = {
     personalPaise: number;
     /** GST and TDS still held for the government, less tax credits paid out (D161). */
     taxesPaise?: number;
+    /** Invoiced but not yet received (negative while clients owe more), D166. */
+    receivablesPaise?: number;
     /** Anything else that moved cash (zero in sound books). */
     otherPaise?: number;
 };
@@ -41,6 +43,14 @@ export function BalanceStrip({
             key: 'taxes',
             paise: terms.taxesPaise ?? 0,
             label: 'GST & TDS held',
+        },
+        {
+            key: 'receivables',
+            paise: terms.receivablesPaise ?? 0,
+            label:
+                (terms.receivablesPaise ?? 0) < 0
+                    ? 'invoiced, not yet paid'
+                    : 'collected on earlier invoices',
         },
         {
             key: 'other',

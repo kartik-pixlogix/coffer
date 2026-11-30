@@ -183,6 +183,7 @@ final class TaxReturnsController extends Controller
             ['name' => 'GSTR-1 B2C', 'header' => ['Place of supply', 'Rate %', 'Taxable', 'IGST', 'CGST', 'SGST'],
                 'rows' => array_map(fn (array $r): array => [$t($r['stateName']), $t($r['ratePct']), $m($r['taxable']), $m($r['igst']), $m($r['cgst']), $m($r['sgst'])], $data['gstr1']['b2c'])],
             ['name' => 'GSTR-1 Exports', 'header' => $head, 'rows' => array_map($invoice, $data['gstr1']['exports'])],
+            ['name' => 'GSTR-1 Credit notes', 'header' => [...$head, 'Against invoice'], 'rows' => array_map(fn (array $r): array => [...$invoice($r), $t($r['against'])], $data['gstr1']['credits'])],
             ['name' => 'GSTR-1 HSN', 'header' => ['HSN/SAC', 'Description', 'Documents', 'Taxable', 'IGST', 'CGST', 'SGST'],
                 'rows' => array_map(fn (array $r): array => [$t($r['code']), $t($r['description']), (int) $r['documents'], $m($r['taxable']), $m($r['igst']), $m($r['cgst']), $m($r['sgst'])], $data['gstr1']['hsn'])],
             ['name' => 'GSTR-3B', 'header' => ['Table', 'Taxable', 'IGST', 'CGST', 'SGST'], 'rows' => [

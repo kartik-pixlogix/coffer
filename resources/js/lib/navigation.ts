@@ -6,7 +6,9 @@ import {
     Clock,
     Coins,
     CreditCard,
+    FileSpreadsheet,
     FileText,
+    HandCoins,
     History,
     Percent,
     Landmark,
@@ -29,6 +31,8 @@ import { index as billingIndex } from '@/routes/billing';
 import { index as capitalIndex } from '@/routes/capital-accounts';
 import { index as expensesIndex } from '@/routes/expenses';
 import { index as incomeIndex } from '@/routes/income';
+import { index as invoicesIndex } from '@/routes/invoices';
+import { index as receivablesIndex } from '@/routes/receivables';
 import { index as notificationsIndex } from '@/routes/notifications';
 import { index as loansIndex } from '@/routes/partner-loans';
 import { index as partnersIndex } from '@/routes/partners';
@@ -104,6 +108,19 @@ const RAIL: RailItem[][] = [
             label: 'Expenses',
             icon: Receipt,
             href: expensesIndex().url,
+        },
+        {
+            page: 'invoices',
+            label: 'Invoices',
+            icon: FileSpreadsheet,
+            href: invoicesIndex().url,
+            match: ['/quotes', '/recurring-invoices', '/clients'],
+        },
+        {
+            page: 'receivables',
+            label: 'Receivables',
+            icon: HandCoins,
+            href: receivablesIndex().url,
         },
         {
             page: 'capital_accounts',
@@ -324,6 +341,8 @@ export function phoneMenuGroups(
             items: [
                 ...page('income'),
                 ...page('expenses'),
+                ...page('invoices'),
+                ...page('receivables'),
                 ...page('capital_accounts'),
                 ...page('partner_loans'),
                 ...page('settlements'),

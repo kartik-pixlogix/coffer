@@ -25,6 +25,8 @@ final class Catalog
         'team' => ['label' => 'Team', 'defaults' => ['partner' => true, 'member' => true, 'viewer' => false], 'note' => 'Members see their own profile'],
         'timesheets' => ['label' => 'Timesheets', 'defaults' => ['partner' => true, 'member' => true, 'viewer' => false], 'note' => 'Members see their own entries'],
         'income' => ['label' => 'Income', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
+        'invoices' => ['label' => 'Invoices, quotes and clients', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
+        'receivables' => ['label' => 'Receivables', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'expenses' => ['label' => 'Expenses', 'defaults' => ['partner' => true, 'member' => true, 'viewer' => false], 'note' => 'Members see their own submissions'],
         'capital_accounts' => ['label' => 'Capital accounts', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'partner_loans' => ['label' => 'Partner loans', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
@@ -48,6 +50,8 @@ final class Catalog
      */
     public const array ACTIONS = [
         'income.manage' => ['label' => 'Add and edit income', 'group' => 'Money', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
+        'invoices.manage' => ['label' => 'Create, issue and send invoices and quotes; record payments', 'group' => 'Money', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
+        'invoices.adjust' => ['label' => 'Issue credit notes and write off invoices', 'group' => 'Money', 'defaults' => ['partner' => false, 'member' => false, 'viewer' => false]],
         'expenses.create' => ['label' => 'Add expenses', 'group' => 'Money', 'defaults' => ['partner' => true, 'member' => true, 'viewer' => false], 'note' => 'Members add their own'],
         'expenses.approve' => ['label' => 'Approve and reject expenses', 'group' => 'Money', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false], 'note' => 'Never their own'],
         'settlements.record' => ['label' => 'Record settlement transfers', 'group' => 'Money', 'defaults' => ['partner' => false, 'member' => false, 'viewer' => false]],

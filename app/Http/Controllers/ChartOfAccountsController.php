@@ -42,6 +42,7 @@ final class ChartOfAccountsController extends Controller
         'gst_output' => 'GST output',
         'rcm_payable' => 'GST payable (reverse charge)',
         'tds_payable' => 'TDS payable',
+        'receivable' => 'Trade receivable',
     ];
 
     public function index(Request $request, CurrentCompany $current): Response
@@ -85,6 +86,7 @@ final class ChartOfAccountsController extends Controller
             ['key' => 'borrowings', 'title' => 'Short-term borrowings', 'heading' => 'Current liabilities', 'note' => 'Loans from partners, repayable on demand.', 'accounts' => $of(AccountRole::LoansPayable)],
             ['key' => 'other_liabilities', 'title' => 'Other current liabilities', 'heading' => 'Current liabilities', 'note' => 'Money owed to members who paid personally.', 'accounts' => $of(AccountRole::ReimbursementsPayable)],
             ['key' => 'partner_current', 'title' => 'Partner current accounts', 'heading' => 'Current assets or current liabilities, by balance', 'note' => 'A debit balance means the partner holds company money (an advance); a credit balance means the company owes the partner.', 'accounts' => $of(AccountRole::PartnerCurrent)],
+            ['key' => 'receivables', 'title' => 'Trade receivables', 'heading' => 'Current assets', 'note' => 'What each client owes on invoices (sundry debtors).', 'accounts' => $of(AccountRole::Receivable)],
             ['key' => 'cash', 'title' => 'Cash and cash equivalents', 'heading' => 'Current assets', 'note' => null, 'accounts' => $of(AccountRole::Money)],
             ['key' => 'taxes', 'title' => 'Duties and taxes', 'heading' => 'Current assets (credits) and current liabilities (dues)', 'note' => 'GST input credit and TDS receivable are claimed back; GST output, reverse-charge GST and TDS payable are owed to the government.', 'accounts' => $of(...AccountRole::TAX)],
         ];
@@ -103,7 +105,7 @@ final class ChartOfAccountsController extends Controller
             'asOf' => $today->toDateString(),
             'fyLabel' => FiscalYears::label($company, $fyStart),
             'groups' => array_values(array_filter(array_map(fn (array $g) => [...$g, 'accounts' => $g['accounts']->map($row)->values()->all()], $groups),
-                fn (array $g) => $g['accounts'] !== [] || ! in_array($g['key'], [ScheduleLine::FinanceCosts->value, ScheduleLine::Depreciation->value], true))),
+                fn (array $g) => $g['accounts'] !== [] || ! in_array($g['key'], [ScheduleLine::FinanceCosts->value, ScheduleLine::Depreciation->value, 'receivables'], true))),
             'lines' => [
                 'income' => array_map(fn (ScheduleLine $l) => ['value' => $l->value, 'label' => $l->label()], ScheduleLine::for(CategoryKind::Income)),
                 'expense' => array_map(fn (ScheduleLine $l) => ['value' => $l->value, 'label' => $l->label()], ScheduleLine::for(CategoryKind::Expense)),

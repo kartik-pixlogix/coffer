@@ -157,6 +157,7 @@ export type DashboardData = {
         capitalPaise: number;
         personalPaise: number;
         taxesPaise: number;
+        receivablesPaise: number;
         otherPaise: number;
         asOf: string;
         latestMonth: { month: string; netPaise: number } | null;

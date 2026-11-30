@@ -54,8 +54,8 @@ test('a same-origin browser POST passes on its fetch metadata; a matching token 
     expect(csrfGuard()->handle($request, fn () => new Response('ok'))->getContent())->toBe('ok');
 });
 
-test('only the Stripe webhook skips the check, and the session cookie is SameSite=lax', function () {
-    expect(csrfGuard()->getExcludedPaths())->toBe(['stripe/*'])
+test('only the Stripe and Razorpay webhooks skip the check, and the session cookie is SameSite=lax', function () {
+    expect(csrfGuard()->getExcludedPaths())->toBe(['stripe/*', 'webhooks/razorpay/*'])
         ->and(config('session.same_site'))->toBe('lax');
 });
 

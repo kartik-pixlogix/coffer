@@ -29,6 +29,8 @@ final class PageRoutes
         'cash_flow' => 'reports.cash-flow',
         'chart_of_accounts' => 'reports.chart-of-accounts',
         'tax' => 'tax.index',
+        'invoices' => 'invoices.index',
+        'receivables' => 'receivables.index',
         'journal' => 'reports.journal',
         'audit_trail' => 'audit.index',
         'vault' => 'vault.index',
