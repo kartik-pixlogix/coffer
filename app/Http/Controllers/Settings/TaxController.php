@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Settings;
 
+use App\Enums\EntityType;
 use App\Enums\GstFiledBy;
 use App\Enums\GstRegistration;
 use App\Http\Controllers\Controller;
@@ -40,6 +41,7 @@ final class TaxController extends Controller
                 'gstin' => $company->gstin,
                 'tan' => $company->tan,
                 'gstFiledBy' => $company->gst_filed_by->value,
+                'entityType' => $company->entity_type->value,
             ],
             'luts' => CompanyLut::query()->orderByDesc('valid_from')->get()->map(fn (CompanyLut $l) => [
                 'id' => $l->id, 'arn' => $l->arn, 'filedOn' => $l->filed_on->toDateString(), 'validFrom' => $l->valid_from->toDateString(),
@@ -50,6 +52,7 @@ final class TaxController extends Controller
                 'registrations' => array_map(fn (GstRegistration $r) => ['value' => $r->value, 'label' => $r->label()], GstRegistration::cases()),
                 'states' => GstStates::options(),
                 'filedBy' => array_map(fn (GstFiledBy $f) => ['value' => $f->value, 'label' => $f->label()], GstFiledBy::cases()),
+                'entityTypes' => array_map(fn (EntityType $e) => ['value' => $e->value, 'label' => $e->label()], EntityType::cases()),
             ],
         ]);
     }
@@ -68,6 +71,7 @@ final class TaxController extends Controller
             'gstin' => ['nullable', 'regex:'.GstStates::GSTIN_PATTERN],
             'tan' => ['nullable', 'regex:'.GstStates::TAN_PATTERN],
             'gst_filed_by' => ['required', Rule::enum(GstFiledBy::class)],
+            'entity_type' => ['nullable', Rule::enum(EntityType::class)],
         ], [
             'gstin.regex' => 'A GSTIN is 15 characters, like 27ABCDE1234F1Z5.',
             'tan.regex' => 'A TAN is 10 characters, like PNEV01234B.',
@@ -89,7 +93,7 @@ final class TaxController extends Controller
             }
         })->validate();
 
-        $company->update($data);
+        $company->update([...$data, 'entity_type' => $data['entity_type'] ?? $company->entity_type->value]);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Tax details saved']);
 
         return back();

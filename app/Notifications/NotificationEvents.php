@@ -34,6 +34,7 @@ final class NotificationEvents
         'vault.breach_found' => ['category' => 'security', 'label' => 'A password was found in a breach', 'hint' => 'From the weekly breach check, when it’s on.'],
         'settlement.due' => ['category' => 'money', 'label' => 'A settlement is due', 'hint' => 'When one side owes the other more than the threshold.'],
         'fy.reminder' => ['category' => 'money', 'label' => 'A fiscal year is ready to close', 'hint' => 'Once a month after the year ends, until it’s closed.'],
+        'compliance.due' => ['category' => 'money', 'label' => 'A filing or payment is due', 'hint' => '7 days before, the day before, on the day and the day after, until it’s marked done.'],
         'fy.closed' => ['category' => 'money', 'label' => 'A fiscal year was closed', 'hint' => 'With each partner’s closing capital carried forward.'],
         'access.requested' => ['category' => 'workspace', 'label' => 'Someone asks to open a page', 'hint' => 'For Admins: a role can’t open a page and asks for it.'],
         'invite.accepted' => ['category' => 'workspace', 'label' => 'An invite is accepted', 'hint' => 'For the person who sent it.'],

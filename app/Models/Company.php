@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Enums\AttributionMode;
 use App\Enums\CompanyRole;
 use App\Enums\CompanyType;
+use App\Enums\EntityType;
 use App\Enums\GstFiledBy;
 use App\Enums\GstRegistration;
 use App\Models\Concerns\Audited;
@@ -31,6 +32,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string $name
  * @property string $short_code
  * @property CompanyType $type
+ * @property EntityType $entity_type what kind of entity it is, for its filings (D185)
  * @property string $currency
  * @property int $fy_start_month
  * @property int $working_days Bitmask, Monday = 1 … Sunday = 64 (spec §3.2)
@@ -62,7 +64,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property-read Collection<int, Invite> $invites
  */
 #[Fillable([
-    'workspace_id', 'name', 'short_code', 'type', 'currency', 'fy_start_month', 'working_days',
+    'workspace_id', 'name', 'short_code', 'type', 'entity_type', 'currency', 'fy_start_month', 'working_days',
     'attribution_mode', 'opening_balance_paise', 'legal_name', 'gstin', 'address', 'hours_per_day_centi',
     'gst_registration', 'state_code', 'tan', 'gst_filed_by',
 ])]
@@ -78,6 +80,7 @@ class Company extends Model
     {
         return [
             'type' => CompanyType::class,
+            'entity_type' => EntityType::class,
             'attribution_mode' => AttributionMode::class,
             'gst_registration' => GstRegistration::class,
             'gst_filed_by' => GstFiledBy::class,

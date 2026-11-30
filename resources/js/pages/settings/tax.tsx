@@ -24,6 +24,7 @@ type TaxProfile = {
     gstin: string | null;
     tan: string | null;
     gstFiledBy: string;
+    entityType: string;
 };
 
 type Lut = {
@@ -38,7 +39,12 @@ type Lut = {
 type Props = {
     tax: TaxProfile;
     luts: Lut[];
-    options: { registrations: Option[]; states: Option[]; filedBy: Option[] };
+    options: {
+        registrations: Option[];
+        states: Option[];
+        filedBy: Option[];
+        entityTypes: Option[];
+    };
     today: string;
 };
 
@@ -48,6 +54,7 @@ type Form = {
     gstin: string;
     tan: string;
     gst_filed_by: string;
+    entity_type: string;
 };
 
 const toForm = (tax: TaxProfile): Form => ({
@@ -56,6 +63,7 @@ const toForm = (tax: TaxProfile): Form => ({
     gstin: tax.gstin ?? '',
     tan: tax.tan ?? '',
     gst_filed_by: tax.gstFiledBy,
+    entity_type: tax.entityType,
 });
 
 /**
@@ -177,6 +185,22 @@ export default function TaxSettings({ tax, luts, options, today }: Props) {
                             }
                             options={options.filedBy}
                             error={errors.gst_filed_by}
+                        />
+                    </div>
+                </section>
+
+                <section className="cf-card co-card" aria-labelledby="ent-h">
+                    <h2 id="ent-h" className="cf-dot-title t-title">
+                        Kind of entity
+                    </h2>
+                    <div className="co-grid">
+                        <Select
+                            label="The company is a"
+                            value={form.entity_type}
+                            onChange={(e) => set('entity_type', e.target.value)}
+                            options={options.entityTypes}
+                            error={errors.entity_type}
+                            help="Decides the ROC and income-tax dates on the Compliance calendar."
                         />
                     </div>
                 </section>

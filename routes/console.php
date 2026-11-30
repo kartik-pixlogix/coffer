@@ -33,6 +33,10 @@ Schedule::command('coffer:invoice-reminders')->dailyAt('10:00')->withoutOverlapp
 
 // Spec §19 / D78, D80: settlement-due, fiscal-year-close and trial-ending reminders; 30-day retention.
 Schedule::command('coffer:reminders')->dailyAt('08:30')->withoutOverlapping()->onOneServer();
+
+// D186, D187: compliance reminders every morning; partner statements on the 1st.
+Schedule::command('coffer:compliance')->dailyAt('08:00')->withoutOverlapping()->onOneServer();
+Schedule::command('coffer:partner-statements')->monthlyOn(1, '07:00')->withoutOverlapping()->onOneServer();
 Schedule::command('coffer:notifications-prune')->dailyAt('03:45')->withoutOverlapping()->onOneServer();
 
 // D98: DPDPA erasure after the grace period, and expired data export files.
