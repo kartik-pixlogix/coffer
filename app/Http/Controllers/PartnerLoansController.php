@@ -100,7 +100,7 @@ final class PartnerLoansController extends Controller
                     'owedPaise' => (int) ($owed[$p->id] ?? 0),
                     'accountId' => $chart->payingAccountFor($p)->id,
                 ])->values(),
-                'accounts' => MoneyAccount::query()->whereNull('archived_at')->orderBy('position')->orderBy('id')->get()
+                'accounts' => MoneyAccount::query()->whereNull('archived_at')->where('currency', 'INR')->orderBy('position')->orderBy('id')->get()
                     ->map(fn (MoneyAccount $a) => ['id' => $a->id, 'name' => $a->name, 'sideId' => $a->side_id, 'active' => true])->values(),
             ],
             'abilities' => ['manage' => $user->can('action.capital.manage') && ! $closed],

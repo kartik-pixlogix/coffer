@@ -41,7 +41,10 @@ abstract class MoneyFormRequest extends FormRequest
 
     protected function activeIn(string $table): Exists
     {
-        return Rule::exists($table, 'id')->where('company_id', $this->company()->id)->whereNull('archived_at');
+        $rule = Rule::exists($table, 'id')->where('company_id', $this->company()->id)->whereNull('archived_at');
+
+        // Capital, loans and reimbursements move rupees; a foreign-currency account takes receipts and conversions only (D172).
+        return $table === 'money_accounts' ? $rule->where('currency', 'INR') : $rule;
     }
 
     /**

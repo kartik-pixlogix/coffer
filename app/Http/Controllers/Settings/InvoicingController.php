@@ -42,7 +42,7 @@ final class InvoicingController extends Controller
                 'webhookSecretSet' => $s->razorpay_webhook_secret !== null,
                 'webhookUrl' => $s->webhook_token === null ? null : route('webhooks.razorpay', $s->webhook_token),
             ],
-            'accounts' => MoneyAccount::query()->whereNull('archived_at')->orderBy('position')->orderBy('id')->get()
+            'accounts' => MoneyAccount::query()->whereNull('archived_at')->where('currency', 'INR')->orderBy('position')->orderBy('id')->get()
                 ->map(fn (MoneyAccount $a) => ['value' => (string) $a->id, 'label' => $a->name])->values(),
         ]);
     }

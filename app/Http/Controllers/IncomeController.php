@@ -112,7 +112,7 @@ final class IncomeController extends Controller
                 'categories' => $categories->map(fn (Category $c) => ['id' => $c->id, 'name' => $c->name, 'active' => $c->archived_at === null])->values(),
                 'partners' => Partner::query()->orderBy('position')->orderBy('id')->get()
                     ->map(fn (Partner $p) => ['id' => $p->id, 'name' => $p->name, 'colour' => $p->colour, 'sideId' => $p->side_id, 'active' => $p->archived_at === null])->values(),
-                'accounts' => MoneyAccount::query()->orderBy('position')->orderBy('id')->get()
+                'accounts' => MoneyAccount::query()->where('currency', 'INR')->orderBy('position')->orderBy('id')->get()
                     ->map(fn (MoneyAccount $a) => ['id' => $a->id, 'name' => $a->name, 'sideId' => $a->side_id, 'active' => $a->archived_at === null])->values(),
                 'projects' => Project::query()->orderBy('name')->get()
                     ->map(fn (Project $p) => ['id' => $p->id, 'name' => $p->name, 'active' => $p->status === ProjectStatus::Active])->values(),

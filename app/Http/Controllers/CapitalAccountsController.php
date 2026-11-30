@@ -89,7 +89,7 @@ final class CapitalAccountsController extends Controller
                 'partners' => $partners->values()->map(fn (Partner $p) => [
                     'id' => $p->id, 'name' => $p->name, 'colour' => $p->colour, 'sideId' => $p->side_id, 'active' => $p->archived_at === null,
                 ]),
-                'accounts' => MoneyAccount::query()->whereNull('archived_at')->orderBy('position')->orderBy('id')->get()
+                'accounts' => MoneyAccount::query()->whereNull('archived_at')->where('currency', 'INR')->orderBy('position')->orderBy('id')->get()
                     ->map(fn (MoneyAccount $a) => ['id' => $a->id, 'name' => $a->name, 'sideId' => $a->side_id, 'active' => true])->values(),
             ],
             'abilities' => ['manage' => $user->can('action.capital.manage') && ! $closed],

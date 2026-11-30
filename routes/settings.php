@@ -7,6 +7,7 @@ use App\Http\Controllers\Settings\CompanyLifecycleController;
 use App\Http\Controllers\Settings\InvitesController;
 use App\Http\Controllers\Settings\InvoicingController;
 use App\Http\Controllers\Settings\MembersController;
+use App\Http\Controllers\Settings\MoneyAccountsController;
 use App\Http\Controllers\Settings\PartnersController;
 use App\Http\Controllers\Settings\ProjectsController;
 use App\Http\Controllers\Settings\RolesController;
@@ -85,6 +86,18 @@ Route::middleware(['auth', 'verified', 'company', 'page:settings'])->prefix('set
 Route::middleware(['auth', 'verified', 'company', 'page:settings'])->prefix('settings')->group(function () {
     Route::get('tax', [TaxController::class, 'index'])->name('settings.tax');
     Route::put('tax', [TaxController::class, 'update'])->name('settings.tax.update');
+    Route::post('tax/luts', [TaxController::class, 'storeLut'])->middleware('throttle:30,1')->name('settings.tax.luts.store');
+    Route::delete('tax/luts/{lut}', [TaxController::class, 'destroyLut'])->name('settings.tax.luts.destroy');
+
+    // Money accounts, conversions and the year-end revaluation (D172, D175).
+    Route::get('money-accounts', [MoneyAccountsController::class, 'index'])->name('settings.money-accounts');
+    Route::post('money-accounts', [MoneyAccountsController::class, 'store'])->middleware('throttle:30,1')->name('settings.money-accounts.store');
+    Route::put('money-accounts/{moneyAccount}', [MoneyAccountsController::class, 'update'])->name('settings.money-accounts.update');
+    Route::patch('money-accounts/{moneyAccount}/archive', [MoneyAccountsController::class, 'archive'])->name('settings.money-accounts.archive');
+    Route::post('money-accounts/convert', [MoneyAccountsController::class, 'convert'])->middleware('throttle:30,1')->name('settings.money-accounts.convert');
+    Route::delete('money-accounts/conversions/{conversion}', [MoneyAccountsController::class, 'destroyConversion'])->name('settings.money-accounts.conversions.destroy');
+    Route::post('money-accounts/revalue', [MoneyAccountsController::class, 'revalue'])->middleware('throttle:10,1')->name('settings.money-accounts.revalue');
+    Route::post('money-accounts/revaluations/{revaluation}/undo', [MoneyAccountsController::class, 'undoRevaluation'])->middleware('throttle:10,1')->name('settings.money-accounts.revaluations.undo');
     // Settings › Invoicing (D170): terms, what invoices print, reminders and Razorpay keys.
     Route::get('invoicing', [InvoicingController::class, 'index'])->name('settings.invoicing');
     Route::put('invoicing', [InvoicingController::class, 'update'])->middleware('throttle:30,1')->name('settings.invoicing.update');
