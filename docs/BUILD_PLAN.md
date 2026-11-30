@@ -392,16 +392,30 @@ end-to-end test-mode check, the invoice layout and logo, and the CA's look at th
 
 **Owner inputs:** currencies used (USD, EUR, GBP…); exchange-rate source; whether companies have a
 GST export bond (LUT).
+**Not given yet (30 Nov 2026):** built with defaults: INR, USD, EUR, GBP, AUD, CAD, SGD, AED and CHF;
+the rate typed on each invoice (the RBI reference rate), with the ECB rate a click away as a starting
+point; and a dummy LUT on the Vertex Labs demo. Real LUT details go in Settings › Tax.
 
-- [ ] Invoices and receipts in foreign currency at the rate on the date; the books stay in INR.
-- [ ] Export of services under LUT (zero-rated) or with IGST; LUT details per company and year.
-- [ ] Realised exchange gain or loss on receipt; optional revaluation at year end.
-- [ ] Foreign-currency bank accounts.
+- [x] Invoices and receipts in foreign currency at the rate on the date; the books stay in INR. (D171, D173)
+- [x] Export of services under LUT (zero-rated) or with IGST; LUT details per company and year. (D174)
+- [x] Realised exchange gain or loss on receipt; optional revaluation at year end. (D173, D175)
+- [x] Foreign-currency bank accounts. (D172)
 
 **Accept:**
 - A USD invoice paid at a different rate posts the exchange gain or loss.
 - Export invoices carry the LUT wording.
 - Reports stay in INR and balance.
+
+**Status (30 Nov 2026):** built. Tests check a USD invoice booked at its rate under LUT, receipts at
+another rate posting the realised gain or loss (the last receipt clears what's left), no TDS or
+overpayment on a foreign receipt, a receipt into a USD account and its conversion at average cost,
+foreign-currency accounts refused by other postings, an export without an LUT carrying IGST booked as
+due back and the refund clearing it, GSTR-1 listing exports as WPAY or WOPAY, credit notes and a
+write-off in dollars, the year-end revaluation and its reversal with the aging still tying, JV
+settlement remainders summing to zero, and every new page and route with its permissions
+(tests/Feature/Fx). The seeded books (with Acme billed in dollars) still reconcile on every page.
+**Waiting on the owner:** the currencies actually used, the rate source the CA wants, the real LUT, and
+the CA's look at the export invoice wording and the exchange-difference treatment.
 
 ## Phase 15: Bank import and reconciliation
 

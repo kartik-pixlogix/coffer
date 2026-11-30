@@ -303,6 +303,10 @@ A failure is logged at `critical`. Run it by hand after any change to backups.
   hash-chained with a key derived from `APP_KEY`. Rotating `APP_KEY`? Keep the old one in
   `APP_PREVIOUS_KEYS`, or older audit rows stop verifying. `coffer:audit-verify` runs nightly at
   02:45; a broken chain emails the company's Admins and shows on `/health`.
+- **Multi-currency** (D171–D175): the migration adds currencies, foreign amounts and the LUT, refund,
+  conversion and revaluation tables, and fills in what existing invoices booked and settled. The
+  editor's "ECB rate" button calls https://api.frankfurter.dev (currency and date only), so outbound
+  HTTPS must be allowed; without it the rate is simply typed. Add each company's LUT in Settings › Tax.
 - **Invoicing** (D165–D170): the scheduler must run `coffer:invoices-recurring` (06:00) and
   `coffer:invoice-reminders` (10:00), and a queue worker must run for invoice emails. For payment
   links, add each company's Razorpay keys in Settings › Invoicing and point a Razorpay webhook
