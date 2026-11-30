@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
+use App\Models\BankLine;
+use App\Models\BankStatement;
 use App\Models\CapitalMovement;
 use App\Models\Client;
 use App\Models\Company;
@@ -43,6 +45,8 @@ final class SealedFields
         DocumentTax::class => ['party_gstin', 'deductee_pan'],
         Client::class => ['gstin', 'billing_address', 'email', 'cc_emails', 'phone', 'notes'],
         InvoiceSettings::class => ['bank_details', 'razorpay_key_secret', 'razorpay_webhook_secret'],
+        BankLine::class => ['narration', 'reference'],
+        BankStatement::class => ['rows'],
     ];
 
     /** @return list<string> */

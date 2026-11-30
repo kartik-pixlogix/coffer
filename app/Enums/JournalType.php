@@ -33,6 +33,8 @@ enum JournalType: string
     case FxConversion = 'fx_conversion';
     case FxRevaluation = 'fx_revaluation';
     case GstRefund = 'gst_refund';
+    /** Money moved between two of the company's own accounts held by the same side (D177). */
+    case Transfer = 'transfer';
 
     public function label(): string
     {
@@ -58,6 +60,7 @@ enum JournalType: string
             self::FxConversion => 'Currency conversion',
             self::FxRevaluation => 'Exchange revaluation',
             self::GstRefund => 'IGST refund',
+            self::Transfer => 'Transfer between accounts',
         };
     }
 
@@ -87,6 +90,7 @@ enum JournalType: string
             self::FxConversion => 'FXC',
             self::FxRevaluation => 'FXR',
             self::GstRefund => 'GRF',
+            self::Transfer => 'TRF',
         };
     }
 }

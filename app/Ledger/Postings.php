@@ -388,6 +388,22 @@ final class Postings
         return $this->post($company, $date, JournalType::FxConversion, $lines, $memo, $source, $by);
     }
 
+    /**
+     * Money moved between two of the company's rupee accounts held by the same side, or both the
+     * company's (D177): Dr the account it went to, Cr the one it left. A JV's holdings don't move.
+     */
+    public function transfer(Company $company, CarbonImmutable $date, MoneyAccount $from, MoneyAccount $to, int $amount, ?string $memo = null, ?Model $source = null, ?User $by = null): JournalEntry
+    {
+        if ($from->side_id !== $to->side_id) {
+            throw new LedgerException('Money between two sides is a settlement transfer, not a transfer between accounts.');
+        }
+
+        return $this->post($company, $date, JournalType::Transfer, [
+            LineData::debit($this->chart->money($to), $amount, sideId: $to->side_id),
+            LineData::credit($this->chart->money($from), $amount, sideId: $from->side_id),
+        ], $memo, $source, $by);
+    }
+
     /** An IGST refund on exports received (D174): Dr money, Cr IGST refund due. */
     public function gstRefund(Company $company, CarbonImmutable $date, int $amount, MoneyAccount $into, ?string $memo = null, ?Model $source = null, ?User $by = null): JournalEntry
     {

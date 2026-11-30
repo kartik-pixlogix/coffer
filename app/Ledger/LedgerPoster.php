@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ledger;
 
+use App\Enums\AccountRole;
 use App\Ledger\Exceptions\LedgerException;
 use App\Ledger\Exceptions\PeriodLockedException;
 use App\Ledger\Exceptions\UnbalancedEntryException;
@@ -192,6 +193,19 @@ final class LedgerPoster
 
         if ($closed = $this->fiscalYears->closedYearFor($company, $date)) {
             throw PeriodLockedException::for($closed->label);
+        }
+
+        // A money account reconciled to a date is locked up to it (D179).
+        foreach ($lines as $line) {
+            if ($line->account->role !== AccountRole::Money || $line->account->money_account_id === null) {
+                continue;
+            }
+
+            $lockedTo = DB::table('bank_reconciliations')->where('money_account_id', $line->account->money_account_id)->max('reconciled_to');
+
+            if (is_string($lockedTo) && $date->toDateString() <= $lockedTo) {
+                throw new LedgerException('“'.$line->account->name.'” is reconciled to '.CarbonImmutable::parse($lockedTo)->format('j M Y').'. Undo that reconciliation (Bank) to change anything on it dated then or earlier.');
+            }
         }
     }
 }
