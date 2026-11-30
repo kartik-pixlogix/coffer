@@ -9,6 +9,7 @@ import {
     FileSpreadsheet,
     FileText,
     Banknote,
+    FileDown,
     HandCoins,
     History,
     Percent,
@@ -35,6 +36,7 @@ import { index as incomeIndex } from '@/routes/income';
 import { index as invoicesIndex } from '@/routes/invoices';
 import { index as receivablesIndex } from '@/routes/receivables';
 import { index as bankIndex } from '@/routes/bank';
+import { index as exportsIndex } from '@/routes/exports';
 import { index as notificationsIndex } from '@/routes/notifications';
 import { index as loansIndex } from '@/routes/partner-loans';
 import { index as partnersIndex } from '@/routes/partners';
@@ -182,6 +184,12 @@ const RAIL: RailItem[][] = [
             label: 'Audit Trail',
             icon: History,
             href: auditIndex().url,
+        },
+        {
+            page: 'exports',
+            label: 'Exports',
+            icon: FileDown,
+            href: exportsIndex().url,
         },
     ],
     [
@@ -372,6 +380,7 @@ export function phoneMenuGroups(
                 ),
                 ...page('tax'),
                 ...page('audit_trail'),
+                ...page('exports'),
             ],
         },
         {

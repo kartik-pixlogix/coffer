@@ -7,6 +7,7 @@ namespace App\Services\Billing;
 use App\Http\Controllers\Billing\StripeWebhookController;
 use App\Models\Plan;
 use App\Models\Workspace;
+use App\Services\Accountant\Referrals;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
@@ -41,11 +42,18 @@ final class StripeGateway implements PaymentGateway
             $builder->trialUntil(now()->addDays($days));
         }
 
+        // A workspace a CA referred gets the referral coupon on its first plan (D184); Stripe takes a coupon or promotion codes, not both.
+        $coupon = app(Referrals::class)->coupon($workspace);
+
+        if ($coupon !== null) {
+            $builder->withCoupon($coupon);
+        }
+
         $checkout = $builder->checkout([
             'success_url' => $successUrl,
             'cancel_url' => $cancelUrl,
             'client_reference_id' => (string) $workspace->id,
-            'allow_promotion_codes' => true,
+            ...($coupon === null ? ['allow_promotion_codes' => true] : []),
             'billing_address_collection' => 'required',
             'tax_id_collection' => ['enabled' => true],
             'customer_update' => ['name' => 'auto', 'address' => 'auto'],

@@ -26,6 +26,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property int $id
  * @property string $name
  * @property string $email
+ * @property string|null $referral_code an accountant's referral link code (D184)
  * @property CarbonImmutable|null $email_verified_at
  * @property string $password
  * @property CarbonImmutable|null $password_changed_at

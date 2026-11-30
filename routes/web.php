@@ -60,6 +60,7 @@ require __DIR__.'/timesheets.php';
 require __DIR__.'/finance.php';
 require __DIR__.'/invoicing.php';
 require __DIR__.'/bank.php';
+require __DIR__.'/exports.php';
 require __DIR__.'/reports.php';
 require __DIR__.'/vault.php';
 require __DIR__.'/billing.php';

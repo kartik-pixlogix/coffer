@@ -16,6 +16,10 @@ return [
     'trial_days' => (int) env('BILLING_TRIAL_DAYS', 14),
     'trial_plan' => env('BILLING_TRIAL_PLAN', 'growth'),
 
+    // CA referrals (D184): the Stripe coupon a referred workspace's first plan gets, and the % shown to the CA.
+    'referral_coupon' => env('BILLING_REFERRAL_COUPON'),
+    'referral_discount_pct' => (int) env('BILLING_REFERRAL_DISCOUNT_PCT', 10),
+
     // After a trial ends unpaid, or a payment fails, Coffer stays usable this long before
     // the workspace turns read-only (D81). Data is never deleted.
     'grace_days' => (int) env('BILLING_GRACE_DAYS', 7),

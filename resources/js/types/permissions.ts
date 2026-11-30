@@ -19,6 +19,7 @@ export type PageKey =
     | 'receivables'
     | 'bank'
     | 'journal'
+    | 'exports'
     | 'audit_trail'
     | 'vault'
     | 'settings'

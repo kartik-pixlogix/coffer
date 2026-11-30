@@ -7,6 +7,7 @@ namespace App\Actions\Workspaces;
 use App\Models\Plan;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Accountant\Referrals;
 
 /**
  * A new paying tenant for a sign-up (spec §18): owned by the user, on a 14-day trial
@@ -21,7 +22,7 @@ final class CreateWorkspace
 
     public function handle(User $owner, string $name, ?string $planKey = null): Workspace
     {
-        return Workspace::query()->create([
+        $workspace = Workspace::query()->create([
             'name' => $name,
             'owner_id' => $owner->id,
             'trial_ends_at' => now()->addDays((int) config('billing.trial_days', Workspace::TRIAL_DAYS)),
@@ -30,6 +31,10 @@ final class CreateWorkspace
             'billing_currency' => config('billing.default_currency'),
             'billing_email' => $owner->email,
         ]);
+
+        app(Referrals::class)->attach($workspace, request());
+
+        return $workspace;
     }
 
     /** The picked plan when it can be trialled (not custom-priced), else the default trial plan. */

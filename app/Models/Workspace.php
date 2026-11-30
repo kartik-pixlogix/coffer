@@ -28,6 +28,7 @@ use Laravel\Cashier\Billable;
  * @property string|null $billing_email
  * @property string|null $billing_name
  * @property string|null $billing_gstin
+ * @property int|null $referred_by the accountant whose link it came through (D184)
  * @property string|null $stripe_id
  * @property string|null $pm_type
  * @property string|null $pm_last_four
