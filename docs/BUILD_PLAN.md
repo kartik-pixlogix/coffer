@@ -472,14 +472,21 @@ Tally (the first acceptance line), the Tally version, and the referral discount 
 
 ## Phase 17: Compliance calendar and partner statements
 
-- [ ] Due dates per company for GST (GSTR-1, 3B), TDS (payments and returns), advance tax and ROC
-      filings. Reminders go by email and in notifications, and each can be marked as done.
-- [ ] Monthly partner statement PDF (capital, drawings, loans, share of profit, settlement position),
-      emailed to each partner on the 1st.
+- [x] Due dates per company for GST (GSTR-1, 3B), TDS (payments and returns), advance tax and ROC
+      filings. Reminders go by email and in notifications, and each can be marked as done. (D185, D186)
+- [x] Monthly partner statement PDF (capital, drawings, loans, share of profit, settlement position),
+      emailed to each partner on the 1st. (D187)
 
 **Accept:**
 - Reminders arrive on schedule in tests.
 - Statements match the capital and settlement pages.
+
+**Status (30 Nov 2026):** built. Tests check the dates a regular GST, TAN-holding private limited owes,
+March's TDS on 30 April, composition's CMP-08 and no TDS dates without a TAN; reminders 7 days before,
+the day before, on the day and once each until done; marking done by Partners and not Viewers; a
+partner statement equal to the Capital accounts row, the loan balance and the Settlements figure; and
+the 1st-of-month emails going once (tests/Feature/Compliance). **Waiting on the owner:** the CA's look at
+the dates, and the kind of entity for each company in Settings › Tax.
 
 ---
 
