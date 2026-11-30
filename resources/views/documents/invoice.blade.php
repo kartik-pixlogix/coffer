@@ -138,8 +138,11 @@ table { width: 100%; border-collapse: collapse; }
         <td style="vertical-align: top; width: 55%; padding-right: 16px;">
             <div class="small muted">Amount in words</div>
             <div>{{ $totals['words'] }}</div>
-            @if ($export)
-                <div class="box small">Supply meant for export under a letter of undertaking, without payment of integrated tax.</div>
+            @if ($exportNote)
+                <div class="box small">{{ $exportNote }}</div>
+            @endif
+            @if ($rate)
+                <div class="box small">{{ $rate }}</div>
             @endif
             @if ($composition)
                 <div class="box small">Composition taxable person, not eligible to collect tax on supplies.</div>
@@ -153,16 +156,18 @@ table { width: 100%; border-collapse: collapse; }
         </td>
         <td style="vertical-align: top;">
             <table class="totals">
+                @if ($totals['foreign'])<tr class="grand"><td>Total ({{ $currency }})</td><td class="num m">{!! $totals['foreign'] !!}</td></tr>@endif
                 <tr><td class="muted">Taxable value</td><td class="num m">{!! $totals['taxable'] !!}</td></tr>
                 @if ($charges)
                     @if ($interState)
-                        <tr><td class="muted">IGST</td><td class="num m">{!! $totals['igst'] !!}</td></tr>
+                        <tr><td class="muted">IGST @if ($igstRefund)(refund claimed)@endif</td><td class="num m">{!! $totals['igst'] !!}</td></tr>
                     @else
                         <tr><td class="muted">CGST</td><td class="num m">{!! $totals['cgst'] !!}</td></tr>
                         <tr><td class="muted">SGST</td><td class="num m">{!! $totals['sgst'] !!}</td></tr>
                     @endif
                 @endif
-                <tr class="grand"><td>Total</td><td class="num m">{!! $totals['total'] !!}</td></tr>
+                <tr class="{{ $totals['foreign'] ? '' : 'grand' }}"><td>{{ $totals['foreign'] ? 'Value in rupees' : 'Total' }}</td><td class="num m">{!! $totals['total'] !!}</td></tr>
+                @if ($totals['billed'])<tr class="grand"><td>Payable by the recipient</td><td class="num m">{!! $totals['billed'] !!}</td></tr>@endif
                 @if ($paid)<tr><td class="muted">Paid or adjusted</td><td class="num m">{!! $paid !!}</td></tr>@endif
                 @if ($balance)<tr class="grand"><td>Balance due</td><td class="num m">{!! $balance !!}</td></tr>@endif
             </table>

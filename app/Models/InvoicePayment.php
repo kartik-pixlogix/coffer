@@ -25,6 +25,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable $received_on
  * @property int $amount_paise
  * @property int $tds_paise
+ * @property int|null $foreign_minor the amount in the invoice's currency (D173)
+ * @property int|null $exchange_rate_micro the rate it came in at
+ * @property int $settled_paise what it took off the receivable (at the invoice's rate)
+ * @property int $fx_paise realised exchange gain (+) or loss (−)
  * @property TdsSection|null $tds_section
  * @property int $money_account_id
  * @property PaymentMethod $method
@@ -37,7 +41,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'company_id', 'invoice_id', 'received_on', 'amount_paise', 'tds_paise', 'tds_section', 'money_account_id', 'method', 'reference',
-    'gateway_payment_id', 'journal_entry_id', 'created_by',
+    'gateway_payment_id', 'journal_entry_id', 'created_by', 'foreign_minor', 'exchange_rate_micro', 'settled_paise', 'fx_paise',
 ])]
 class InvoicePayment extends Model
 {
@@ -53,6 +57,10 @@ class InvoicePayment extends Model
             'tds_paise' => 'integer',
             'tds_section' => TdsSection::class,
             'method' => PaymentMethod::class,
+            'foreign_minor' => 'integer',
+            'exchange_rate_micro' => 'integer',
+            'settled_paise' => 'integer',
+            'fx_paise' => 'integer',
         ];
     }
 

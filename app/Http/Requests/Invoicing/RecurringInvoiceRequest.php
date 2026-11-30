@@ -9,6 +9,7 @@ use App\Models\Company;
 use App\Models\RecurringInvoice;
 use App\Support\BooksWindow;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /** Save a recurring invoice (D168): its name, how often, the next issue date and when it ends. */
 final class RecurringInvoiceRequest extends DocumentRequest
@@ -41,6 +42,23 @@ final class RecurringInvoiceRequest extends DocumentRequest
         ];
     }
 
+    /** @return list<\Closure(Validator): void> */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            // Retainers stay in rupees for now (D173).
+            if (! $validator->errors()->has('client_id') && $this->filled('client_id') && ! $this->currency()->isHome()) {
+                $validator->errors()->add('client_id', 'Recurring invoices are in rupees for now. Pick a client billed in INR.');
+
+                return;
+            }
+
+            foreach (parent::after() as $check) {
+                $check($validator);
+            }
+        }];
+    }
+
     protected function current(): ?object
     {
         $recurring = $this->route('recurring');
@@ -52,7 +70,7 @@ final class RecurringInvoiceRequest extends DocumentRequest
     public function fields(): array
     {
         $shared = $this->shared();
-        unset($shared['supply'], $shared['place_of_supply']);
+        unset($shared['supply'], $shared['place_of_supply'], $shared['currency'], $shared['exchange_rate_micro'], $shared['foreign_total_minor']);
 
         return [
             ...$shared,

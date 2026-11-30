@@ -45,6 +45,7 @@ final class InvoiceRequest extends DocumentRequest
     {
         return [
             ...$this->shared(),
+            'export_option' => $this->exportOption(),
             'issue_date' => $this->dateField('issue_date')?->toDateString(),
             'due_date' => $this->dateField('due_date')?->toDateString(),
         ];

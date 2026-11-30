@@ -15,6 +15,7 @@ use App\Services\Invoicing\InvoicePresenter;
 use App\Services\Invoicing\Quotes;
 use App\Services\Tax\GstStates;
 use App\Support\CurrentCompany;
+use App\Support\Fx;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -59,6 +60,7 @@ final class QuotesController extends Controller
                 ...InvoicePresenter::quoteRow($quote, $today),
                 'placeOfSupply' => $quote->place_of_supply === null ? 'Outside India' : GstStates::name($quote->place_of_supply).' ('.$quote->place_of_supply.')',
                 'subtotalPaise' => $quote->subtotal_paise,
+                'exchangeRate' => $quote->exchange_rate_micro === null ? null : Fx::formatRate($quote->exchange_rate_micro),
                 'cgstPaise' => $quote->cgst_paise,
                 'sgstPaise' => $quote->sgst_paise,
                 'igstPaise' => $quote->igst_paise,

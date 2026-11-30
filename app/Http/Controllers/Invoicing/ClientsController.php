@@ -34,7 +34,7 @@ final class ClientsController extends Controller
 
         $outstanding = Invoice::query()->where('status', 'issued')
             ->groupBy('client_id')
-            ->selectRaw('client_id, SUM(total_paise - received_paise - tds_paise - credited_paise - written_off_paise) as owed')
+            ->selectRaw('client_id, SUM(payable_paise - settled_paise) as owed')
             ->pluck('owed', 'client_id');
 
         $clients = Client::query()

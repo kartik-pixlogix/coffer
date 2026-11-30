@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\Currency;
 use App\Enums\InvoiceStatus;
 use App\Models\Concerns\Audited;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\HasBillingLines;
 use App\Models\Concerns\HasVoucher;
+use App\Support\Fx;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -32,6 +34,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property CarbonImmutable $due_date
  * @property string $supply
  * @property string|null $place_of_supply
+ * @property Currency $currency
+ * @property int|null $exchange_rate_micro rupees per unit in millionths (D171)
+ * @property string|null $export_option lut | igst (D174)
+ * @property int|null $lut_id
  * @property int $category_id
  * @property int|null $project_id
  * @property int|null $brought_in_by
@@ -42,6 +48,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property int $sgst_paise
  * @property int $igst_paise
  * @property int $total_paise
+ * @property int|null $foreign_total_minor what the client is billed, in its currency
+ * @property int $payable_paise what went on the receivable at issue (the total, less IGST claimed back on an export)
+ * @property int $settled_paise what receipts, credit notes and write-offs took off it
+ * @property int $settled_minor the same in the invoice's currency
  * @property int $received_paise
  * @property int $tds_paise
  * @property int $credited_paise
@@ -67,8 +77,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property-read Collection<int, InvoiceWriteOff> $writeOffs
  */
 #[Fillable([
-    'company_id', 'client_id', 'number', 'status', 'issue_date', 'due_date', 'supply', 'place_of_supply', 'category_id', 'project_id',
-    'brought_in_by', 'notes', 'terms', 'subtotal_paise', 'cgst_paise', 'sgst_paise', 'igst_paise', 'total_paise', 'received_paise',
+    'company_id', 'client_id', 'number', 'status', 'issue_date', 'due_date', 'supply', 'place_of_supply', 'currency', 'exchange_rate_micro', 'export_option', 'lut_id',
+    'category_id', 'project_id', 'brought_in_by', 'notes', 'terms', 'subtotal_paise', 'cgst_paise', 'sgst_paise', 'igst_paise', 'total_paise',
+    'foreign_total_minor', 'payable_paise', 'settled_paise', 'settled_minor', 'received_paise',
     'tds_paise', 'credited_paise', 'written_off_paise', 'quote_id', 'recurring_invoice_id', 'journal_entry_id', 'payment_link_id',
     'payment_link_url', 'sent_at', 'last_reminder_at', 'reminders_sent', 'issued_by', 'created_by',
 ])]
@@ -89,6 +100,12 @@ class Invoice extends Model
             'sgst_paise' => 'integer',
             'igst_paise' => 'integer',
             'total_paise' => 'integer',
+            'currency' => Currency::class,
+            'exchange_rate_micro' => 'integer',
+            'foreign_total_minor' => 'integer',
+            'payable_paise' => 'integer',
+            'settled_paise' => 'integer',
+            'settled_minor' => 'integer',
             'received_paise' => 'integer',
             'tds_paise' => 'integer',
             'credited_paise' => 'integer',
@@ -123,6 +140,8 @@ class Invoice extends Model
         return $this->belongsTo(Partner::class, 'brought_in_by');
     }
 
+    protected $attributes = ['currency' => 'INR'];
+
     /** @return HasMany<InvoicePayment, $this> */
     public function payments(): HasMany
     {
@@ -146,10 +165,48 @@ class Invoice extends Model
         return $this->status === InvoiceStatus::Draft->value;
     }
 
-    /** What the client still owes: the total less receipts, TDS they held back, credit notes and write-offs. */
+    /**
+     * What is still on the client's receivable, in rupees: what was booked at issue less what
+     * receipts (with TDS held back), credit notes and write-offs took off it (D173).
+     */
     public function balance(): int
     {
-        return $this->isDraft() ? 0 : $this->total_paise - $this->received_paise - $this->tds_paise - $this->credited_paise - $this->written_off_paise;
+        return $this->isDraft() ? 0 : $this->payable_paise - $this->settled_paise;
+    }
+
+    /** What the client still owes in the invoice's currency; null for a rupee invoice. */
+    public function foreignBalance(): ?int
+    {
+        return $this->isForeign() ? ($this->isDraft() ? 0 : (int) $this->foreign_total_minor - $this->settled_minor) : null;
+    }
+
+    public function isForeign(): bool
+    {
+        return ! $this->currency->isHome();
+    }
+
+    /** IGST charged on an export but claimed back, not billed (D174). */
+    public function refundableIgst(): int
+    {
+        return $this->export_option === 'igst' ? $this->igst_paise : 0;
+    }
+
+    /** What the client pays, in rupees: the total less IGST claimed back. */
+    public function billedPaise(): int
+    {
+        return $this->total_paise - $this->refundableIgst();
+    }
+
+    /** "$3,600.00" or "₹1,18,000": an amount in the invoice's currency. */
+    public function money(int $minor): string
+    {
+        return Fx::format($minor, $this->currency);
+    }
+
+    /** What is still owed, written in the invoice's currency. */
+    public function owedLabel(): string
+    {
+        return $this->money($this->foreignBalance() ?? $this->balance());
     }
 
     public function state(?CarbonImmutable $today = null): InvoiceStatus
@@ -162,7 +219,7 @@ class Invoice extends Model
         $settled = $this->received_paise + $this->tds_paise;
 
         return match (true) {
-            $this->balance() <= 0 && $this->credited_paise >= $this->total_paise => InvoiceStatus::Credited,
+            $this->balance() <= 0 && $this->credited_paise >= $this->billedPaise() => InvoiceStatus::Credited,
             $this->balance() <= 0 && $this->written_off_paise > 0 && $settled === 0 => InvoiceStatus::WrittenOff,
             $this->balance() <= 0 => InvoiceStatus::Paid,
             $this->due_date->lt($today) => InvoiceStatus::Overdue,

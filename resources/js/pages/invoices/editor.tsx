@@ -140,9 +140,7 @@ export default function InvoiceEditor({
     const supply = client?.supply ?? 'intra';
     const currency = client?.currency ?? doc?.currency ?? 'INR';
     const foreign = currency !== 'INR';
-    const [rateText, setRateText] = useState<string>(
-        doc?.exchangeRate ?? '',
-    );
+    const [rateText, setRateText] = useState<string>(doc?.exchangeRate ?? '');
     const [rateNote, setRateNote] = useState<string | null>(null);
     const [fetching, setFetching] = useState(false);
     const shownRate =

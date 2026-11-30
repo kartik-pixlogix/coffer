@@ -9,7 +9,7 @@ use App\Models\Invoice;
 use App\Models\Quote;
 use App\Services\Invoicing\InvoicePdf;
 use App\Support\CurrentCompany;
-use App\Support\Money;
+use App\Support\Fx;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -54,8 +54,9 @@ final class InvoiceMail extends Mailable implements ShouldQueue
             'client' => $document->client->contact_name ?? $document->client->billingName(),
             'kind' => $invoice === null ? 'quote' : ($this->reminder === null ? 'invoice' : 'reminder'),
             'number' => $document->number,
-            'total' => Money::format($document->total_paise),
-            'balance' => $invoice === null ? null : Money::format($invoice->balance()),
+            'total' => $invoice !== null ? $invoice->money($invoice->isForeign() ? (int) $invoice->foreign_total_minor : $invoice->billedPaise())
+                : Fx::format($document->currency->isHome() ? $document->total_paise : (int) $document->foreign_total_minor, $document->currency),
+            'balance' => $invoice?->owedLabel(),
             'due' => $this->dueText(),
             'overdueDays' => $invoice?->daysOverdue(),
             'validUntil' => $document instanceof Quote ? $document->valid_until?->format('j M Y') : null,

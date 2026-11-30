@@ -11,6 +11,7 @@ use App\Models\Client;
 use App\Models\Company;
 use App\Services\Tax\GstCalculator;
 use App\Services\Tax\GstRates;
+use App\Support\Fx;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
@@ -19,9 +20,14 @@ use Illuminate\Validation\ValidationException;
  * quantity × unit price, rounded to the paisa; its tax is worked out per line at its rate
  * the way the invoice prints it (CGST and SGST each at half the rate, rounded separately).
  * Only a regular-registered company charges GST; an export is zero-rated (the rate is kept
- * for GSTR-1, the tax is nil). [VERIFY] per-line rounding with the CA.
+ * for GSTR-1, the tax is nil) unless it goes with IGST (D174). [VERIFY] per-line rounding with the CA.
  *
- * @phpstan-type Line array{position: int, source_line_id: int|null, description: string, hsn_sac: string|null, unit: string|null, quantity_milli: int, unit_paise: int, rate_bps: int, taxable_paise: int, cgst_paise: int, sgst_paise: int, igst_paise: int}
+ * A foreign-currency document (D173) has its prices in that currency (`foreign_unit_minor`):
+ * each line's foreign value is quantity × price to the cent, and its rupee value (what GSTR-1
+ * and the books read) is that at the document's rate.
+ *
+ * @phpstan-type Line array{position: int, source_line_id: int|null, description: string, hsn_sac: string|null, unit: string|null, quantity_milli: int, unit_paise: int, foreign_unit_minor: int|null, rate_bps: int, taxable_paise: int, foreign_taxable_minor: int|null, cgst_paise: int, sgst_paise: int, igst_paise: int}
+ * @phpstan-type Draft array{position: int, source_line_id: int|null, description: string, hsn_sac: string|null, unit: string|null, quantity_milli: int, unit_paise: int, foreign_unit_minor?: int|null, rate_bps: int}
  * @phpstan-type Totals array{subtotal_paise: int, cgst_paise: int, sgst_paise: int, igst_paise: int, total_paise: int}
  */
 final class BillingMath
@@ -45,12 +51,13 @@ final class BillingMath
     }
 
     /**
-     * Validates and prices the lines typed on a form. Errors are keyed `lines.{i}.{field}`.
+     * Validates and prices the lines typed on a form. Errors are keyed `lines.{i}.{field}`. With
+     * a rate, each `unit_paise` typed is the price in the document's currency (D173).
      *
      * @param  array<int, mixed>  $input
      * @return list<Line>
      */
-    public static function lines(Company $company, GstSupply $supply, array $input): array
+    public static function lines(Company $company, GstSupply $supply, array $input, ?int $rate = null, bool $exportIgst = false): array
     {
         $charges = $company->gst_registration->isRegular();
         $errors = [];
@@ -71,7 +78,7 @@ final class BillingMath
             $unit = is_string($row['unit'] ?? null) ? strtoupper(trim($row['unit'])) : '';
             $quantity = self::milli($row['quantity'] ?? null);
             $price = is_numeric($row['unit_paise'] ?? null) ? (int) $row['unit_paise'] : -1;
-            $rate = is_numeric($row['rate_bps'] ?? null) ? (int) $row['rate_bps'] : 0;
+            $gst = is_numeric($row['rate_bps'] ?? null) ? (int) $row['rate_bps'] : 0;
 
             if ($description === '' || mb_strlen($description) > 255) {
                 $errors["lines.{$i}.description"] = 'Describe what was supplied (up to 255 characters).';
@@ -93,7 +100,7 @@ final class BillingMath
                 $errors["lines.{$i}.unit_paise"] = 'Enter the price per unit.';
             }
 
-            if (! GstRates::exists($rate)) {
+            if (! GstRates::exists($gst)) {
                 $errors["lines.{$i}.rate_bps"] = 'Pick a GST rate.';
             }
 
@@ -109,8 +116,9 @@ final class BillingMath
                 'unit' => $unit === '' ? null : $unit,
                 'quantity_milli' => (int) $quantity,
                 'unit_paise' => $price,
-                'rate_bps' => $charges ? $rate : 0,
-            ], $supply);
+                'foreign_unit_minor' => $rate === null ? null : $price,
+                'rate_bps' => $charges ? $gst : 0,
+            ], $supply, null, $rate, $exportIgst);
         }
 
         if ($errors !== []) {
@@ -121,17 +129,47 @@ final class BillingMath
     }
 
     /**
-     * A line's taxable value and tax.
+     * A line's taxable value and tax. `$taxable` overrides the value (a credit note), in the
+     * document's currency; a foreign-currency line needs the document's `$rate` (D173). An
+     * export with IGST (D174) is taxed as an inter-state supply.
      *
-     * @param  array{position: int, source_line_id: int|null, description: string, hsn_sac: string|null, unit: string|null, quantity_milli: int, unit_paise: int, rate_bps: int}  $line
+     * @param  Draft  $line
      * @return Line
      */
-    public static function price(array $line, GstSupply $supply, ?int $taxable = null): array
+    public static function price(array $line, GstSupply $supply, ?int $taxable = null, ?int $rate = null, bool $exportIgst = false): array
     {
-        $taxable ??= intdiv($line['quantity_milli'] * $line['unit_paise'] + 500, 1000);
-        $tax = GstCalculator::tax($taxable, $line['rate_bps'], $supply);
+        $foreignUnit = $line['foreign_unit_minor'] ?? null;
+        $foreignTaxable = null;
 
-        return [...$line, 'taxable_paise' => $taxable, 'cgst_paise' => $tax['cgst'], 'sgst_paise' => $tax['sgst'], 'igst_paise' => $tax['igst']];
+        if ($foreignUnit !== null && $rate !== null) {
+            $foreignTaxable = $taxable ?? intdiv($line['quantity_milli'] * $foreignUnit + 500, 1000);
+            $taxable = Fx::toPaise($foreignTaxable, $rate);
+            $line['unit_paise'] = Fx::toPaise($foreignUnit, $rate);
+        } else {
+            $foreignUnit = null;
+            $taxable ??= intdiv($line['quantity_milli'] * $line['unit_paise'] + 500, 1000);
+        }
+
+        $tax = GstCalculator::tax($taxable, $line['rate_bps'], $supply === GstSupply::Export && $exportIgst ? GstSupply::Inter : $supply);
+
+        return [
+            'position' => $line['position'], 'source_line_id' => $line['source_line_id'], 'description' => $line['description'], 'hsn_sac' => $line['hsn_sac'],
+            'unit' => $line['unit'], 'quantity_milli' => $line['quantity_milli'], 'unit_paise' => $line['unit_paise'], 'foreign_unit_minor' => $foreignUnit,
+            'rate_bps' => $line['rate_bps'], 'taxable_paise' => $taxable, 'foreign_taxable_minor' => $foreignTaxable,
+            'cgst_paise' => $tax['cgst'], 'sgst_paise' => $tax['sgst'], 'igst_paise' => $tax['igst'],
+        ];
+    }
+
+    /**
+     * What a foreign-currency document bills, in its currency; null for a rupee one.
+     *
+     * @param  list<Line>  $lines
+     */
+    public static function foreignTotal(array $lines): ?int
+    {
+        $values = array_filter(array_column($lines, 'foreign_taxable_minor'), fn ($v) => $v !== null);
+
+        return $values === [] ? null : (int) array_sum($values);
     }
 
     /**
@@ -170,7 +208,7 @@ final class BillingMath
     /**
      * A document's lines as arrays, to copy onto another (quote → invoice, recurring → invoice).
      *
-     * @return list<array{position: int, source_line_id: int|null, description: string, hsn_sac: string|null, unit: string|null, quantity_milli: int, unit_paise: int, rate_bps: int}>
+     * @return list<Draft>
      */
     public static function copy(Model $document): array
     {
@@ -179,7 +217,7 @@ final class BillingMath
             ->orderBy('position')->orderBy('id')->get()
             ->map(fn (BillingLine $l) => [
                 'position' => $l->position, 'source_line_id' => null, 'description' => $l->description, 'hsn_sac' => $l->hsn_sac, 'unit' => $l->unit,
-                'quantity_milli' => $l->quantity_milli, 'unit_paise' => $l->unit_paise, 'rate_bps' => $l->rate_bps,
+                'quantity_milli' => $l->quantity_milli, 'unit_paise' => $l->unit_paise, 'foreign_unit_minor' => $l->foreign_unit_minor, 'rate_bps' => $l->rate_bps,
             ])->all());
     }
 

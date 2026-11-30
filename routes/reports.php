@@ -67,4 +67,6 @@ Route::middleware(['auth', 'verified', 'company', 'page:tax'])->prefix('tax')->g
     Route::delete('gst-payments/{gstPayment}', [TaxReturnsController::class, 'destroyGst'])->name('tax.gst-payments.destroy');
     Route::post('tds-challans', [TaxReturnsController::class, 'storeTds'])->middleware('throttle:30,1')->name('tax.tds-challans.store');
     Route::delete('tds-challans/{tdsChallan}', [TaxReturnsController::class, 'destroyTds'])->name('tax.tds-challans.destroy');
+    Route::post('gst-refunds', [TaxReturnsController::class, 'storeRefund'])->middleware('throttle:30,1')->name('tax.gst-refunds.store');
+    Route::delete('gst-refunds/{gstRefund}', [TaxReturnsController::class, 'destroyRefund'])->name('tax.gst-refunds.destroy');
 });

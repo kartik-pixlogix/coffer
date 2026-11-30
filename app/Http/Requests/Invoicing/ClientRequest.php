@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Invoicing;
 
 use App\Enums\ClientKind;
+use App\Enums\Currency;
 use App\Services\Tax\GstStates;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -47,6 +48,7 @@ final class ClientRequest extends FormRequest
                 }
             }],
             'country' => ['nullable', 'required_if:kind,foreign', 'string', 'max:64'],
+            'currency' => ['nullable', Rule::enum(Currency::class)],
             'billing_address' => ['nullable', 'required_if:kind,registered', 'string', 'max:500'],
             'contact_name' => ['nullable', 'string', 'max:120'],
             'email' => ['nullable', 'email', 'max:160'],
@@ -98,6 +100,8 @@ final class ClientRequest extends FormRequest
                 ClientKind::Foreign => null,
             },
             'country' => $kind === ClientKind::Foreign ? $text('country') : 'India',
+            // Clients in India are billed in rupees; one abroad can be billed in its own currency.
+            'currency' => $kind === ClientKind::Foreign ? ($text('currency') ?? 'INR') : 'INR',
             'billing_address' => $text('billing_address'),
             'contact_name' => $text('contact_name'),
             'email' => $text('email'),

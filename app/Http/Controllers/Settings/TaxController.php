@@ -7,11 +7,16 @@ namespace App\Http\Controllers\Settings;
 use App\Enums\GstFiledBy;
 use App\Enums\GstRegistration;
 use App\Http\Controllers\Controller;
+use App\Models\CompanyLut;
+use App\Models\Invoice;
+use App\Models\User;
 use App\Services\Tax\GstStates;
 use App\Support\CurrentCompany;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -19,7 +24,8 @@ use Inertia\Response;
 /**
  * Settings › Tax (D159): the company's GST registration (type, state, GSTIN), its TAN for
  * TDS, and who files the returns. Registered companies need a GSTIN whose first two digits
- * are their state. No design board covers it (v2): it uses the Settings card layout.
+ * are their state. It also keeps the letters of undertaking (LUT) exports go out under
+ * (D174). No design board covers it (v2): it uses the Settings card layout.
  */
 final class TaxController extends Controller
 {
@@ -35,6 +41,11 @@ final class TaxController extends Controller
                 'tan' => $company->tan,
                 'gstFiledBy' => $company->gst_filed_by->value,
             ],
+            'luts' => CompanyLut::query()->orderByDesc('valid_from')->get()->map(fn (CompanyLut $l) => [
+                'id' => $l->id, 'arn' => $l->arn, 'filedOn' => $l->filed_on->toDateString(), 'validFrom' => $l->valid_from->toDateString(),
+                'validTo' => $l->valid_to->toDateString(), 'current' => CarbonImmutable::today()->betweenIncluded($l->valid_from, $l->valid_to),
+            ])->values(),
+            'today' => CarbonImmutable::today()->toDateString(),
             'options' => [
                 'registrations' => array_map(fn (GstRegistration $r) => ['value' => $r->value, 'label' => $r->label()], GstRegistration::cases()),
                 'states' => GstStates::options(),
@@ -80,6 +91,48 @@ final class TaxController extends Controller
 
         $company->update($data);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Tax details saved']);
+
+        return back();
+    }
+
+    public function storeLut(Request $request, CurrentCompany $current): RedirectResponse
+    {
+        $company = $current->require();
+        $request->merge(['arn' => self::normalise($request->input('arn'))]);
+        $data = $request->validate([
+            'arn' => ['required', 'string', 'regex:/^[A-Z0-9]{10,32}$/'],
+            'filed_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'valid_from' => ['required', 'date_format:Y-m-d'],
+            'valid_to' => ['required', 'date_format:Y-m-d', 'after_or_equal:valid_from'],
+        ], [
+            'arn.required' => 'Enter the ARN from the LUT acknowledgement.',
+            'arn.regex' => 'An ARN is letters and digits, like AD270426000123X.',
+            'valid_to.after_or_equal' => 'It can’t end before it starts.',
+        ]);
+
+        $overlaps = CompanyLut::query()->whereDate('valid_from', '<=', $data['valid_to'])->whereDate('valid_to', '>=', $data['valid_from'])->exists();
+
+        if ($overlaps) {
+            throw ValidationException::withMessages(['valid_from' => 'Another LUT already covers part of these dates.']);
+        }
+
+        /** @var User $user */
+        $user = $request->user();
+        CompanyLut::query()->create([...$data, 'company_id' => $company->id, 'created_by' => $user->id]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'LUT '.$data['arn'].' added']);
+
+        return back();
+    }
+
+    public function destroyLut(CompanyLut $lut): RedirectResponse
+    {
+        // Invoices issued under it keep their ARN; the row goes only while nothing points at it.
+        if (Invoice::query()->where('lut_id', $lut->id)->exists()) {
+            throw ValidationException::withMessages(['lut' => 'Invoices were issued under this LUT, so it stays for the record.']);
+        }
+
+        $lut->delete();
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'LUT removed']);
 
         return back();
     }

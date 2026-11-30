@@ -44,9 +44,11 @@ final class InvoiceSettlementsController extends Controller
             PaymentMethod::from($request->string('method')->toString()),
             $request->filled('reference') ? trim($request->string('reference')->toString()) : null,
             $user,
+            foreignMinor: $request->filled('foreign_minor') ? $request->integer('foreign_minor') : null,
         );
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => Money::format($payment->amount_paise).' received against '.$invoice->number]);
+        $received = $payment->foreign_minor !== null ? $invoice->money($payment->foreign_minor) : Money::format($payment->amount_paise);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $received.' received against '.$invoice->number]);
 
         return back();
     }
@@ -117,8 +119,9 @@ final class InvoiceSettlementsController extends Controller
 
         /** @var User $user */
         $user = $request->user();
+        // A foreign-currency invoice's write-off is typed in its currency (D173).
         $invoices->writeOff($current->require(), $invoice->load('client'), CarbonImmutable::parse($data['written_off_on']), (int) $data['amount_paise'], trim($data['reason']), $user);
-        Inertia::flash('toast', ['type' => 'success', 'message' => Money::format((int) $data['amount_paise']).' written off']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $invoice->money((int) $data['amount_paise']).' written off']);
 
         return back();
     }

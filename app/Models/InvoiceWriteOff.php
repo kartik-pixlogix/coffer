@@ -22,12 +22,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $invoice_id
  * @property CarbonImmutable $written_off_on
  * @property int $amount_paise
+ * @property int|null $foreign_minor
+ * @property int $settled_paise
  * @property string $reason
  * @property int|null $journal_entry_id
  * @property int|null $created_by
  * @property-read Invoice $invoice
  */
-#[Fillable(['company_id', 'invoice_id', 'written_off_on', 'amount_paise', 'reason', 'journal_entry_id', 'created_by'])]
+#[Fillable(['company_id', 'invoice_id', 'written_off_on', 'amount_paise', 'foreign_minor', 'settled_paise', 'reason', 'journal_entry_id', 'created_by'])]
 class InvoiceWriteOff extends Model
 {
     use Audited;
@@ -36,7 +38,7 @@ class InvoiceWriteOff extends Model
 
     protected function casts(): array
     {
-        return ['written_off_on' => 'immutable_date', 'amount_paise' => 'integer'];
+        return ['written_off_on' => 'immutable_date', 'amount_paise' => 'integer', 'foreign_minor' => 'integer', 'settled_paise' => 'integer'];
     }
 
     /** @return BelongsTo<Invoice, $this> */

@@ -494,8 +494,7 @@ export default function InvoiceShow({ invoice, tax, today, can }: Props) {
                                                                     {formatInr(
                                                                         p.amountPaise,
                                                                     )}{' '}
-                                                                    at ₹
-                                                                    {p.rate}
+                                                                    at ₹{p.rate}
                                                                     {p.fxPaise !==
                                                                     0
                                                                         ? ` · ${p.fxPaise > 0 ? 'gain' : 'loss'} ${formatInr(Math.abs(p.fxPaise))}`
@@ -1019,32 +1018,34 @@ function PaymentModal({
                 />
             )}
             {!foreign && (
-            <div className="wiz-grid-2">
-                <AmountInput
-                    label="TDS the client held back"
-                    value={tds}
-                    onValueChange={(v) => {
-                        setTds(v);
-                        if (v !== null && v > 0 && amount !== null) {
-                            setAmount(Math.max(0, invoice.balancePaise - v));
-                        }
-                    }}
-                    error={errors.tds_paise}
-                    help="Optional"
-                />
-                <Select
-                    label="TDS section"
-                    value={section}
-                    placeholder="Pick a section"
-                    options={tax.tdsSections.map((s) => ({
-                        value: s.value,
-                        label: s.label,
-                    }))}
-                    onChange={(e) => setSection(e.target.value)}
-                    error={errors.tds_section}
-                    disabled={(tds ?? 0) === 0}
-                />
-            </div>
+                <div className="wiz-grid-2">
+                    <AmountInput
+                        label="TDS the client held back"
+                        value={tds}
+                        onValueChange={(v) => {
+                            setTds(v);
+                            if (v !== null && v > 0 && amount !== null) {
+                                setAmount(
+                                    Math.max(0, invoice.balancePaise - v),
+                                );
+                            }
+                        }}
+                        error={errors.tds_paise}
+                        help="Optional"
+                    />
+                    <Select
+                        label="TDS section"
+                        value={section}
+                        placeholder="Pick a section"
+                        options={tax.tdsSections.map((s) => ({
+                            value: s.value,
+                            label: s.label,
+                        }))}
+                        onChange={(e) => setSection(e.target.value)}
+                        error={errors.tds_section}
+                        disabled={(tds ?? 0) === 0}
+                    />
+                </div>
             )}
             <DatePicker
                 label="Received on"
@@ -1130,10 +1131,7 @@ function CreditModal({
                         onClick={() =>
                             setAmounts(
                                 Object.fromEntries(
-                                    invoice.lines.map((l) => [
-                                        l.id,
-                                        left(l),
-                                    ]),
+                                    invoice.lines.map((l) => [l.id, left(l)]),
                                 ),
                             )
                         }
@@ -1189,7 +1187,9 @@ function CreditModal({
                 <AmountInput
                     key={l.id}
                     label={l.description}
-                    prefix={CURRENCY_SYMBOLS[invoice.currency] ?? invoice.currency}
+                    prefix={
+                        CURRENCY_SYMBOLS[invoice.currency] ?? invoice.currency
+                    }
                     value={amounts[l.id] ?? null}
                     onValueChange={(v) =>
                         setAmounts((all) => ({ ...all, [l.id]: v }))

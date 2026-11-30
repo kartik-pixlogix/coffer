@@ -130,6 +130,62 @@ export function formatInr(
     return `${sign}${symbol ? '₹' : ''}${digits}`;
 }
 
+/** What each currency is written with (D171); mirrors App\Enums\Currency::symbol(). */
+export const CURRENCY_SYMBOLS: Record<string, string> = {
+    INR: '₹',
+    USD: '$',
+    EUR: '€',
+    GBP: '£',
+    AUD: 'A$',
+    CAD: 'C$',
+    SGD: 'S$',
+    AED: 'AED ',
+    CHF: 'CHF ',
+};
+
+/** $3,600.00 · −€120.50 · ₹12,34,567 (INR as formatInr; other currencies always show cents). */
+export function formatCurrency(minor: number, currency: string): string {
+    if (currency === 'INR') {
+        return formatInr(minor);
+    }
+
+    const sign = minor < 0 ? MINUS : '';
+
+    return `${sign}${CURRENCY_SYMBOLS[currency] ?? `${currency} `}${formatPaiseDigits(minor, 'always')}`;
+}
+
+/** Rupees per unit in millionths → "83.25" (two to six decimals); mirrors Fx::formatRate. */
+export function formatRate(rateMicro: number): string {
+    const whole = Math.floor(rateMicro / 1_000_000);
+    const fraction = String(rateMicro % 1_000_000)
+        .padStart(6, '0')
+        .replace(/0+$/, '');
+
+    return `${whole}.${fraction.padEnd(2, '0')}`;
+}
+
+/** "83.25" → 83_250_000, or null when it isn't a positive rate with up to six decimals. */
+export function parseRate(input: string): number | null {
+    const m = /^\s*(\d{1,5})(?:\.(\d{1,6}))?\s*$/.exec(input);
+
+    if (!m) {
+        return null;
+    }
+
+    const rate = Number(m[1]) * 1_000_000 + Number((m[2] ?? '').padEnd(6, '0'));
+
+    return rate > 0 ? rate : null;
+}
+
+/** A foreign amount (minor units) in paise at a rate; mirrors Fx::toPaise (half up). */
+export function foreignToPaise(minor: number, rateMicro: number): number {
+    // BigInt: a large amount times a rate in millionths passes 2^53.
+    const product = BigInt(Math.abs(minor)) * BigInt(rateMicro);
+    const paise = Number((product + BigInt(500_000)) / BigInt(1_000_000));
+
+    return minor < 0 ? -paise : paise;
+}
+
 /** Chart and axis labels: ₹950 · ₹45K · ₹2.7L · ₹1.2Cr · −₹3.2L */
 export function formatInrCompact(paise: number): string {
     assertPaise(paise);

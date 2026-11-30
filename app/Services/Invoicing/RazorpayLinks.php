@@ -34,6 +34,11 @@ final class RazorpayLinks
             throw ValidationException::withMessages(['payment_link' => 'Only an issued invoice with something owed can take a payment link.']);
         }
 
+        // Payment links stay in rupees (D173): a client abroad pays by bank transfer.
+        if ($invoice->isForeign()) {
+            throw ValidationException::withMessages(['payment_link' => 'Payment links are for rupee invoices. A '.$invoice->currency->value.' invoice is paid by bank transfer.']);
+        }
+
         $client = $invoice->client;
         $response = $this->http($settings)->post('payment_links', array_filter([
             'amount' => $invoice->balance(),

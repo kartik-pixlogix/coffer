@@ -15,6 +15,7 @@ use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\Quote;
 use App\Models\User;
+use App\Services\Fx\ExchangeRates;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -28,7 +29,7 @@ use Illuminate\Validation\ValidationException;
  */
 final class Quotes
 {
-    public function __construct(private readonly Vouchers $vouchers, private readonly Invoices $invoices) {}
+    public function __construct(private readonly Vouchers $vouchers, private readonly Invoices $invoices, private readonly ExchangeRates $rates) {}
 
     /**
      * @param  array<string, mixed>  $fields
@@ -92,8 +93,10 @@ final class Quotes
         return DB::transaction(function () use ($company, $quote, $by): Invoice {
             $client = $quote->client;
             $supply = BillingMath::supply($company, $client);
-            $lines = array_map(fn (array $l) => BillingMath::price($l, $supply), BillingMath::copy($quote));
             $today = CarbonImmutable::today();
+            // A foreign-currency quote becomes an invoice at the last rate used, which the draft can change (D173).
+            $rate = $quote->currency->isHome() ? null : ($this->rates->suggest($company, $quote->currency, $today) ?? $quote->exchange_rate_micro);
+            $lines = array_map(fn (array $l) => BillingMath::price($l, $supply, null, $rate), BillingMath::copy($quote));
             $category = $quote->category_id ?? Category::query()->where('kind', CategoryKind::Income->value)->whereNull('archived_at')->orderBy('position')->value('id');
 
             if ($category === null) {
@@ -105,6 +108,9 @@ final class Quotes
                 'status' => InvoiceStatus::Draft->value,
                 'supply' => $supply->value,
                 'place_of_supply' => BillingMath::placeOfSupply($company, $client),
+                'currency' => $quote->currency->value,
+                'exchange_rate_micro' => $rate,
+                'foreign_total_minor' => BillingMath::foreignTotal($lines),
                 'category_id' => $category,
                 'project_id' => $quote->project_id,
                 'brought_in_by' => $quote->brought_in_by,

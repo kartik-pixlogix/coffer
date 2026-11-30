@@ -31,6 +31,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $sgst_paise
  * @property int $igst_paise
  * @property int $total_paise
+ * @property int|null $foreign_total_minor
+ * @property int $settled_paise what it took off the receivable
  * @property int|null $journal_entry_id
  * @property int|null $created_by
  * @property-read Invoice $invoice
@@ -38,7 +40,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'company_id', 'invoice_id', 'number', 'issued_on', 'reason', 'subtotal_paise', 'cgst_paise', 'sgst_paise', 'igst_paise', 'total_paise',
-    'journal_entry_id', 'created_by',
+    'journal_entry_id', 'created_by', 'foreign_total_minor', 'settled_paise',
 ])]
 class CreditNote extends Model
 {
@@ -56,6 +58,8 @@ class CreditNote extends Model
             'sgst_paise' => 'integer',
             'igst_paise' => 'integer',
             'total_paise' => 'integer',
+            'foreign_total_minor' => 'integer',
+            'settled_paise' => 'integer',
         ];
     }
 

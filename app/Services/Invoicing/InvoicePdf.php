@@ -7,12 +7,14 @@ namespace App\Services\Invoicing;
 use App\Enums\GstRegistration;
 use App\Enums\GstSupply;
 use App\Models\Company;
+use App\Models\CompanyLut;
 use App\Models\CreditNote;
 use App\Models\Invoice;
 use App\Models\InvoiceSettings;
 use App\Models\Quote;
 use App\Services\Reports\Exports\Pdf;
 use App\Services\Tax\GstStates;
+use App\Support\Fx;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -54,6 +56,16 @@ final class InvoicePdf
         $supply = $source->supplyKind();
         $lines = $document->lines;
         $balance = $document instanceof Invoice ? $document->balance() : 0;
+        // A foreign-currency document prints its prices in that currency, values and tax in rupees (D173).
+        $currency = $source->currency;
+        $foreign = ! $currency->isHome();
+        $rate = $source->exchange_rate_micro;
+        $inCurrency = fn (int $minor): string => $foreign ? e(Fx::format($minor, $currency)) : Pdf::money($minor);
+        $exportOption = $invoice->export_option ?? ($document instanceof Invoice ? $document->export_option : null);
+        $lutId = $invoice->lut_id ?? ($document instanceof Invoice ? $document->lut_id : null);
+        $lut = $lutId === null ? null : CompanyLut::query()->withoutGlobalScope('company')->find($lutId);
+        $billed = $document instanceof Invoice ? ($foreign ? (int) $document->foreign_total_minor : $document->billedPaise()) : 0;
+        $owed = $document instanceof Invoice ? ($document->foreignBalance() ?? $balance) : 0;
 
         $title = match (true) {
             $document instanceof Quote => 'Quotation',
@@ -64,7 +76,7 @@ final class InvoicePdf
         };
 
         $vpa = $settings->upi_vpa;
-        $qr = $document instanceof Invoice && ! $document->isDraft() && $balance > 0 && $vpa !== null
+        $qr = $document instanceof Invoice && ! $document->isDraft() && ! $foreign && $balance > 0 && $vpa !== null
             ? self::upiQr($vpa, $company->legal_name ?? $company->name, $balance, (string) $document->number)
             : null;
 
@@ -95,6 +107,13 @@ final class InvoicePdf
             'placeOfSupply' => $supply === GstSupply::Export ? 'Outside India (96)' : (GstStates::name($source->place_of_supply).' ('.$source->place_of_supply.')'),
             'interState' => in_array($supply, [GstSupply::Inter, GstSupply::Export], true),
             'export' => $supply === GstSupply::Export,
+            'exportNote' => $supply !== GstSupply::Export ? null : ($exportOption === 'igst'
+                ? 'Supply meant for export on payment of integrated tax.'
+                : 'Supply meant for export under LUT without payment of integrated tax'.($lut !== null ? ' (LUT ARN '.$lut->arn.', dated '.$lut->filed_on->format('j M Y').').' : '.')),
+            'foreign' => $foreign,
+            'currency' => $currency->value,
+            'rate' => $foreign && $rate !== null ? 'Exchange rate: ₹'.Fx::formatRate($rate).' per '.$currency->value.'. Taxable value and tax in rupees.' : null,
+            'igstRefund' => $exportOption === 'igst',
             'charges' => $company->gst_registration->isRegular(),
             'composition' => $company->gst_registration === GstRegistration::Composition,
             'lines' => $lines->map(fn ($l) => [
@@ -102,13 +121,13 @@ final class InvoicePdf
                 'hsn' => $l->hsn_sac,
                 'quantity' => $l->quantity(),
                 'unit' => $l->unit,
-                'price' => Pdf::money($l->unit_paise),
+                'price' => $inCurrency($foreign ? (int) $l->foreign_unit_minor : $l->unit_paise),
                 'taxable' => Pdf::money($l->taxable_paise),
                 'rate' => rtrim(rtrim(number_format($l->rate_bps / 100, 2), '0'), '.').'%',
                 'cgst' => Pdf::money($l->cgst_paise),
                 'sgst' => Pdf::money($l->sgst_paise),
                 'igst' => Pdf::money($l->igst_paise),
-                'total' => Pdf::money($l->taxable_paise + $l->gstPaise()),
+                'total' => $foreign ? $inCurrency((int) $l->foreign_taxable_minor) : Pdf::money($l->taxable_paise + $l->gstPaise()),
             ])->all(),
             'totals' => [
                 'taxable' => Pdf::money($document->subtotal_paise),
@@ -116,10 +135,12 @@ final class InvoicePdf
                 'sgst' => Pdf::money($document->sgst_paise),
                 'igst' => Pdf::money($document->igst_paise),
                 'total' => Pdf::money($document->total_paise),
-                'words' => self::words($document->total_paise),
+                'billed' => $exportOption === 'igst' ? Pdf::money($document->total_paise - $document->igst_paise) : null,
+                'foreign' => $foreign ? $inCurrency((int) $document->foreign_total_minor) : null,
+                'words' => self::words($exportOption === 'igst' ? $document->total_paise - $document->igst_paise : $document->total_paise),
             ],
-            'paid' => $document instanceof Invoice && ! $document->isDraft() && $balance < $document->total_paise ? Pdf::money($document->total_paise - $balance) : null,
-            'balance' => $document instanceof Invoice && ! $document->isDraft() && $balance > 0 && $balance < $document->total_paise ? Pdf::money($balance) : null,
+            'paid' => $document instanceof Invoice && ! $document->isDraft() && $owed < $billed ? $inCurrency($billed - $owed) : null,
+            'balance' => $document instanceof Invoice && ! $document->isDraft() && $owed > 0 && $owed < $billed ? $inCurrency($owed) : null,
             'notes' => $source->notes,
             'terms' => $source->terms,
             'footer' => $settings->footer,

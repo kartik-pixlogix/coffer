@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Invoicing;
 
 use App\Enums\ClientKind;
+use App\Enums\GstSupply;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\TdsSection;
@@ -16,6 +17,7 @@ use App\Models\BillingLine;
 use App\Models\Category;
 use App\Models\Client;
 use App\Models\Company;
+use App\Models\CompanyLut;
 use App\Models\CreditNote;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
@@ -26,6 +28,8 @@ use App\Models\MoneyAccount;
 use App\Models\Partner;
 use App\Models\User;
 use App\Services\Finance\PeriodGuard;
+use App\Services\Fx\ExchangeRates;
+use App\Support\Fx;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +52,7 @@ final class Invoices
         private readonly LedgerPoster $poster,
         private readonly PeriodGuard $periods,
         private readonly RazorpayLinks $razorpay,
+        private readonly ExchangeRates $rates,
     ) {}
 
     /**
@@ -76,12 +81,18 @@ final class Invoices
         $today = CarbonImmutable::today();
         $terms = $this->terms($company, $source->client);
         $supply = BillingMath::supply($company, $source->client);
-        $lines = array_map(fn (array $l) => BillingMath::price($l, $supply), BillingMath::copy($source));
+        // A foreign-currency copy starts at the last rate used, which the draft can change (D173).
+        $rate = $source->isForeign() ? ($this->rates->suggest($company, $source->currency, $today) ?? $source->exchange_rate_micro) : null;
+        $lines = array_map(fn (array $l) => BillingMath::price($l, $supply, null, $rate, $source->export_option === 'igst'), BillingMath::copy($source));
 
         return $this->saveDraft($company, null, [
             'client_id' => $source->client_id,
             'supply' => $supply->value,
             'place_of_supply' => BillingMath::placeOfSupply($company, $source->client),
+            'currency' => $source->currency->value,
+            'exchange_rate_micro' => $rate,
+            'export_option' => $source->export_option,
+            'foreign_total_minor' => BillingMath::foreignTotal($lines),
             'category_id' => $source->category_id,
             'project_id' => $source->project_id,
             'brought_in_by' => $source->brought_in_by,
@@ -132,7 +143,26 @@ final class Invoices
             }
 
             $supply = BillingMath::supply($company, $client);
-            $lines = array_map(fn (array $l) => BillingMath::price($l, $supply), BillingMath::copy($invoice));
+            $rate = $invoice->isForeign() ? $invoice->exchange_rate_micro : null;
+
+            if ($invoice->isForeign() && ($rate === null || $rate <= 0)) {
+                throw ValidationException::withMessages(['exchange_rate' => 'Enter the rate in rupees per '.$invoice->currency->value.' before issuing.']);
+            }
+
+            // An export goes under LUT when one covers the date, else with IGST claimed back (D174).
+            $exportOption = null;
+            $lut = null;
+
+            if ($supply === GstSupply::Export && $company->gst_registration->isRegular()) {
+                $lut = CompanyLut::inForce($company, $invoice->issue_date);
+                $exportOption = $invoice->export_option ?? ($lut !== null ? 'lut' : 'igst');
+
+                if ($exportOption === 'lut' && $lut === null) {
+                    throw ValidationException::withMessages(['export_option' => 'No LUT covers '.$invoice->issue_date->format('j M Y').'. Add it in Settings › Tax, or export with IGST.']);
+                }
+            }
+
+            $lines = array_map(fn (array $l) => BillingMath::price($l, $supply, null, $rate, $exportOption === 'igst'), BillingMath::copy($invoice));
 
             if ($lines === []) {
                 throw ValidationException::withMessages(['lines' => 'Add at least one line.']);
@@ -144,8 +174,19 @@ final class Invoices
                 throw ValidationException::withMessages(['lines' => 'An invoice needs a total above ₹0.']);
             }
 
+            $refundable = $exportOption === 'igst' ? $totals['igst_paise'] : 0;
             BillingMath::save($invoice, $company->id, $lines);
-            $invoice->fill([...$totals, 'supply' => $supply->value, 'place_of_supply' => BillingMath::placeOfSupply($company, $client)]);
+            $invoice->fill([
+                ...$totals,
+                'supply' => $supply->value,
+                'place_of_supply' => BillingMath::placeOfSupply($company, $client),
+                'export_option' => $exportOption,
+                'lut_id' => $exportOption === 'lut' ? $lut->id : null,
+                'foreign_total_minor' => BillingMath::foreignTotal($lines),
+                'payable_paise' => $totals['total_paise'] - $refundable,
+                'settled_paise' => 0,
+                'settled_minor' => 0,
+            ]);
 
             $category = Category::query()->findOrFail($invoice->category_id);
             $broughtBy = $invoice->brought_in_by === null ? null : Partner::query()->find($invoice->brought_in_by);
@@ -153,9 +194,13 @@ final class Invoices
             try {
                 $entry = $this->postings->invoice($company, $invoice->issue_date, $client, $category, $totals['subtotal_paise'], [
                     'cgst' => $totals['cgst_paise'], 'sgst' => $totals['sgst_paise'], 'igst' => $totals['igst_paise'],
-                ], $broughtBy, $invoice->project_id, 'Invoice to '.$client->name, $invoice, $by);
+                ], $broughtBy, $invoice->project_id, 'Invoice to '.$client->name, $invoice, $by, $refundable);
             } catch (LedgerException $e) {
                 throw ValidationException::withMessages(['invoice' => $e->getMessage()]);
+            }
+
+            if ($rate !== null) {
+                $this->rates->remember($company, $invoice->currency, $invoice->issue_date, $rate);
             }
 
             $invoice->fill([
@@ -173,12 +218,16 @@ final class Invoices
     /**
      * Money received against an invoice. A Razorpay payment may come in after the invoice was
      * settled by hand; then `$allowOverpay` records it all and the client is in credit.
+     *
+     * A foreign-currency invoice (D173) takes the amount in its currency (`$foreignMinor`) and
+     * the rupees it came to (`$amount`): the receivable is cleared at the invoice's rate (the
+     * last receipt clears whatever is left), and the difference is exchange gain or loss.
      */
-    public function receive(Company $company, Invoice $invoice, CarbonImmutable $on, int $amount, int $tds, ?TdsSection $section, MoneyAccount $into, PaymentMethod $method, ?string $reference, ?User $by, ?string $gatewayId = null, bool $allowOverpay = false): InvoicePayment
+    public function receive(Company $company, Invoice $invoice, CarbonImmutable $on, int $amount, int $tds, ?TdsSection $section, MoneyAccount $into, PaymentMethod $method, ?string $reference, ?User $by, ?string $gatewayId = null, bool $allowOverpay = false, ?int $foreignMinor = null): InvoicePayment
     {
         $this->periods->assertOpen($company, [$on], 'received_on');
 
-        $payment = $this->periods->run(fn () => DB::transaction(function () use ($company, $invoice, $on, $amount, $tds, $section, $into, $method, $reference, $by, $gatewayId, $allowOverpay): InvoicePayment {
+        $payment = $this->periods->run(fn () => DB::transaction(function () use ($company, $invoice, $on, $amount, $tds, $section, $into, $method, $reference, $by, $gatewayId, $allowOverpay, $foreignMinor): InvoicePayment {
             $locked = $this->lock($invoice);
 
             if ($locked->isDraft()) {
@@ -193,10 +242,21 @@ final class Invoices
                 throw ValidationException::withMessages(['tds_section' => 'Pick the section the client deducted TDS under.']);
             }
 
-            if (! $allowOverpay && $amount + $tds > $locked->balance()) {
-                throw ValidationException::withMessages(['amount_paise' => $locked->balance() > 0
-                    ? 'That’s more than the '.Money::format($locked->balance()).' still owed.'
-                    : 'Nothing is owed on this invoice.']);
+            if ($locked->isForeign()) {
+                $settled = $this->foreignReceipt($locked, $tds, $into, $foreignMinor);
+            } else {
+                if (! $into->currency->isHome()) {
+                    throw ValidationException::withMessages(['money_account_id' => $into->name.' holds '.$into->currency->value.'. Pick a rupee account for a rupee invoice.']);
+                }
+
+                if (! $allowOverpay && $amount + $tds > $locked->balance()) {
+                    throw ValidationException::withMessages(['amount_paise' => $locked->balance() > 0
+                        ? 'That’s more than the '.Money::format($locked->balance()).' still owed.'
+                        : 'Nothing is owed on this invoice.']);
+                }
+
+                $settled = $amount + $tds;
+                $foreignMinor = null;
             }
 
             $payment = InvoicePayment::query()->create([
@@ -211,12 +271,28 @@ final class Invoices
                 'reference' => $reference,
                 'gateway_payment_id' => $gatewayId,
                 'created_by' => $by?->id,
+                'foreign_minor' => $foreignMinor,
+                'exchange_rate_micro' => $foreignMinor === null ? null : Fx::rateOf($amount, $foreignMinor),
+                'settled_paise' => $settled,
+                'fx_paise' => $amount + $tds - $settled,
             ]);
 
-            $entry = $this->postings->receipt($company, $on, $locked->client, $amount, $tds, $into,
-                'Receipt for '.$locked->number.($reference ? " ({$reference})" : ''), $payment, $by);
+            $broughtBy = $locked->brought_in_by === null ? null : Partner::query()->find($locked->brought_in_by);
+
+            try {
+                $entry = $this->postings->receipt($company, $on, $locked->client, $amount, $tds, $into,
+                    'Receipt for '.$locked->number.($reference ? " ({$reference})" : ''), $payment, $by,
+                    settled: $settled, foreignMinor: $foreignMinor, broughtBy: $broughtBy, projectId: $locked->project_id);
+            } catch (LedgerException $e) {
+                throw ValidationException::withMessages(['money_account_id' => $e->getMessage()]);
+            }
+
             $payment->update(['journal_entry_id' => $entry->id]);
             $this->refresh($locked);
+
+            if ($foreignMinor !== null) {
+                $this->rates->remember($company, $locked->currency, $on, Fx::rateOf($amount, $foreignMinor));
+            }
 
             return $payment;
         }), 'received_on');
@@ -259,7 +335,10 @@ final class Invoices
             }
 
             $supply = $locked->supplyKind();
-            $already = $this->creditedByLine($locked);
+            // A foreign-currency invoice is credited in its currency at its own rate (D173).
+            $foreign = $locked->isForeign();
+            $rate = $foreign ? $locked->exchange_rate_micro : null;
+            $already = $this->creditedByLine($locked, $foreign);
             $lines = [];
             $errors = [];
 
@@ -270,19 +349,23 @@ final class Invoices
                     continue;
                 }
 
-                $left = $line->taxable_paise - ($already[$line->id] ?? 0);
+                $value = $foreign ? (int) $line->foreign_taxable_minor : $line->taxable_paise;
+                $left = $value - ($already[$line->id] ?? 0);
 
                 if ($amount < 0 || $amount > $left) {
-                    $errors["lines.{$line->id}"] = 'Credit up to the '.Money::format($left).' left on this line.';
+                    $errors["lines.{$line->id}"] = 'Credit up to the '.$locked->money($left).' left on this line.';
 
                     continue;
                 }
 
+                $whole = $amount === $value;
                 $lines[] = BillingMath::price([
                     'position' => $i, 'source_line_id' => $line->id, 'description' => $line->description, 'hsn_sac' => $line->hsn_sac,
-                    'unit' => $line->unit, 'quantity_milli' => $amount === $line->taxable_paise ? $line->quantity_milli : 1000,
-                    'unit_paise' => $amount === $line->taxable_paise ? $line->unit_paise : $amount, 'rate_bps' => $line->rate_bps,
-                ], $supply, $amount);
+                    'unit' => $line->unit, 'quantity_milli' => $whole ? $line->quantity_milli : 1000,
+                    'unit_paise' => $whole ? $line->unit_paise : $amount,
+                    'foreign_unit_minor' => $foreign ? ($whole ? $line->foreign_unit_minor : $amount) : null,
+                    'rate_bps' => $line->rate_bps,
+                ], $supply, $amount, $rate, $locked->export_option === 'igst');
             }
 
             if ($errors !== []) {
@@ -294,21 +377,28 @@ final class Invoices
             }
 
             $totals = BillingMath::totals($lines);
+            $foreignTotal = BillingMath::foreignTotal($lines);
+            $refundable = $locked->export_option === 'igst' ? $totals['igst_paise'] : 0;
+            $natural = $totals['total_paise'] - $refundable;
+            $owed = $foreign ? (int) $locked->foreignBalance() : $locked->balance();
 
-            if ($totals['total_paise'] > $locked->balance()) {
-                throw ValidationException::withMessages(['lines' => 'A credit note can cover up to the '.Money::format(max(0, $locked->balance())).' still owed. Refunds aren’t recorded here yet.']);
+            if (($foreign ? (int) $foreignTotal : $natural) > $owed) {
+                throw ValidationException::withMessages(['lines' => 'A credit note can cover up to the '.$locked->money(max(0, $owed)).' still owed. Refunds aren’t recorded here yet.']);
             }
+
+            // Crediting the last of a foreign-currency invoice clears what's left of it in rupees.
+            $settled = $foreign && $foreignTotal === $owed ? $locked->balance() : $natural;
 
             $note = CreditNote::query()->create([
                 'company_id' => $company->id, 'invoice_id' => $locked->id, 'number' => 'tmp-'.Str::lower(Str::random(12)), 'issued_on' => $on->toDateString(),
-                'reason' => $reason, ...$totals, 'created_by' => $by->id,
+                'reason' => $reason, ...$totals, 'foreign_total_minor' => $foreignTotal, 'settled_paise' => $settled, 'created_by' => $by->id,
             ]);
             BillingMath::save($note, $company->id, $lines);
 
             $broughtBy = $locked->brought_in_by === null ? null : Partner::query()->find($locked->brought_in_by);
             $entry = $this->postings->creditNote($company, $on, $locked->client, Category::query()->findOrFail($locked->category_id), $totals['subtotal_paise'], [
                 'cgst' => $totals['cgst_paise'], 'sgst' => $totals['sgst_paise'], 'igst' => $totals['igst_paise'],
-            ], $broughtBy, $locked->project_id, 'Credit note against '.$locked->number.' — '.$reason, $note, $by);
+            ], $broughtBy, $locked->project_id, 'Credit note against '.$locked->number.' — '.$reason, $note, $by, $refundable, $settled);
 
             $note->update(['number' => $entry->voucher_no, 'journal_entry_id' => $entry->id]);
             $this->refresh($locked);
@@ -328,21 +418,28 @@ final class Invoices
         $row = $this->periods->run(fn () => DB::transaction(function () use ($company, $invoice, $on, $amount, $reason, $by): InvoiceWriteOff {
             $locked = $this->lock($invoice);
 
-            if ($locked->isDraft() || $locked->balance() <= 0) {
+            // A foreign-currency invoice is written off in its currency, at what it is carried at (D173).
+            $owed = $locked->foreignBalance() ?? $locked->balance();
+
+            if ($locked->isDraft() || $owed <= 0) {
                 throw ValidationException::withMessages(['amount_paise' => 'Nothing is owed on this invoice.']);
             }
 
-            if ($amount <= 0 || $amount > $locked->balance()) {
-                throw ValidationException::withMessages(['amount_paise' => 'Write off up to the '.Money::format($locked->balance()).' still owed.']);
+            if ($amount <= 0 || $amount > $owed) {
+                throw ValidationException::withMessages(['amount_paise' => 'Write off up to the '.$locked->money($owed).' still owed.']);
             }
+
+            $settled = ! $locked->isForeign() ? $amount
+                : ($amount === $owed ? $locked->balance() : Fx::toPaise($amount, (int) $locked->exchange_rate_micro));
 
             $row = InvoiceWriteOff::query()->create([
                 'company_id' => $company->id, 'invoice_id' => $locked->id, 'written_off_on' => $on->toDateString(),
-                'amount_paise' => $amount, 'reason' => $reason, 'created_by' => $by->id,
+                'amount_paise' => $settled, 'foreign_minor' => $locked->isForeign() ? $amount : null, 'settled_paise' => $settled,
+                'reason' => $reason, 'created_by' => $by->id,
             ]);
 
             $broughtBy = $locked->brought_in_by === null ? null : Partner::query()->find($locked->brought_in_by);
-            $entry = $this->postings->writeOff($company, $on, $locked->client, $amount, $broughtBy, $locked->project_id,
+            $entry = $this->postings->writeOff($company, $on, $locked->client, $settled, $broughtBy, $locked->project_id,
                 'Bad debt written off — '.$locked->number.' — '.$reason, $row, $by);
             $row->update(['journal_entry_id' => $entry->id]);
             $this->refresh($locked);
@@ -372,27 +469,60 @@ final class Invoices
         return $client->payment_terms_days ?? InvoiceSettings::for($company)->payment_terms_days;
     }
 
-    /** @return array<int, int> invoice line id → taxable value credited so far */
-    public function creditedByLine(Invoice $invoice): array
+    /** @return array<int, int> invoice line id → taxable value credited so far (in the invoice's currency when `$foreign`) */
+    public function creditedByLine(Invoice $invoice, bool $foreign = false): array
     {
         $notes = CreditNote::query()->withoutGlobalScopes()->where('invoice_id', $invoice->id)->pluck('id');
+        $column = $foreign ? 'foreign_taxable_minor' : 'taxable_paise';
 
         return BillingLine::query()->withoutGlobalScopes()
             ->where('lineable_type', (new CreditNote)->getMorphClass())->whereIn('lineable_id', $notes)->whereNotNull('source_line_id')
-            ->groupBy('source_line_id')->selectRaw('source_line_id, SUM(taxable_paise) as credited')
+            ->groupBy('source_line_id')->selectRaw("source_line_id, SUM({$column}) as credited")
             ->pluck('credited', 'source_line_id')->map(fn ($v) => (int) $v)->all();
     }
 
-    /** Recomputes what has been received, held back, credited and written off. */
+    /**
+     * Checks a receipt against a foreign-currency invoice and works out what it clears off the
+     * receivable: at the invoice's rate, or all that is left when it settles the invoice (D173).
+     */
+    private function foreignReceipt(Invoice $invoice, int $tds, MoneyAccount $into, ?int $foreignMinor): int
+    {
+        $currency = $invoice->currency->value;
+        $owed = (int) $invoice->foreignBalance();
+
+        if ($tds > 0) {
+            throw ValidationException::withMessages(['tds_paise' => 'A client abroad doesn’t deduct Indian TDS.']);
+        }
+
+        if ($foreignMinor === null || $foreignMinor <= 0) {
+            throw ValidationException::withMessages(['foreign_minor' => "Enter the amount received in {$currency}."]);
+        }
+
+        if (! $into->currency->isHome() && $into->currency !== $invoice->currency) {
+            throw ValidationException::withMessages(['money_account_id' => "{$into->name} holds {$into->currency->value}. Pick a rupee account or a {$currency} account."]);
+        }
+
+        if ($foreignMinor > $owed) {
+            throw ValidationException::withMessages(['foreign_minor' => $owed > 0 ? 'That’s more than the '.$invoice->money($owed).' still owed.' : 'Nothing is owed on this invoice.']);
+        }
+
+        return $foreignMinor === $owed ? $invoice->balance() : Fx::toPaise($foreignMinor, (int) $invoice->exchange_rate_micro);
+    }
+
+    /** Recomputes what has been received, held back, credited and written off, and what that took off the receivable. */
     private function refresh(Invoice $invoice): void
     {
         $payments = InvoicePayment::query()->withoutGlobalScopes()->where('invoice_id', $invoice->id);
+        $notes = CreditNote::query()->withoutGlobalScopes()->where('invoice_id', $invoice->id);
+        $writeOffs = InvoiceWriteOff::query()->withoutGlobalScopes()->where('invoice_id', $invoice->id);
 
         $invoice->forceFill([
             'received_paise' => (int) (clone $payments)->sum('amount_paise'),
             'tds_paise' => (int) (clone $payments)->sum('tds_paise'),
-            'credited_paise' => (int) CreditNote::query()->withoutGlobalScopes()->where('invoice_id', $invoice->id)->sum('total_paise'),
-            'written_off_paise' => (int) InvoiceWriteOff::query()->withoutGlobalScopes()->where('invoice_id', $invoice->id)->sum('amount_paise'),
+            'credited_paise' => (int) (clone $notes)->sum('total_paise'),
+            'written_off_paise' => (int) (clone $writeOffs)->sum('amount_paise'),
+            'settled_paise' => (int) (clone $payments)->sum('settled_paise') + (int) (clone $notes)->sum('settled_paise') + (int) (clone $writeOffs)->sum('settled_paise'),
+            'settled_minor' => (int) (clone $payments)->sum('foreign_minor') + (int) (clone $notes)->sum('foreign_total_minor') + (int) (clone $writeOffs)->sum('foreign_minor'),
         ])->save();
     }
 

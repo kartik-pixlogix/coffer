@@ -6,12 +6,15 @@ namespace App\Http\Requests\Invoicing;
 
 use App\Enums\AttributionMode;
 use App\Enums\CategoryKind;
+use App\Enums\Currency;
 use App\Enums\GstSupply;
 use App\Enums\ProjectStatus;
 use App\Models\Client;
 use App\Models\Company;
+use App\Models\CompanyLut;
 use App\Services\Invoicing\BillingMath;
 use App\Support\CurrentCompany;
+use App\Support\Fx;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -22,7 +25,8 @@ use Illuminate\Validation\Validator;
 /**
  * The fields an invoice, a quote and a recurring invoice share (D166–D168): the client, the
  * income category, project and who brought the work in, notes and terms, and the lines,
- * priced by BillingMath for the client's place of supply. Each document adds its dates.
+ * priced by BillingMath for the client's place of supply. Each document adds its dates. A
+ * client billed in a foreign currency (D173) needs the rate; its prices are in that currency.
  *
  * @phpstan-import-type Line from BillingMath
  */
@@ -65,6 +69,8 @@ abstract class DocumentRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:2000'],
             'terms' => ['nullable', 'string', 'max:2000'],
             'lines' => ['required', 'array', 'min:1', 'max:'.BillingMath::MAX_LINES],
+            'exchange_rate' => ['nullable', 'string', 'max:16'],
+            'export_option' => ['nullable', Rule::in(['lut', 'igst'])],
             ...$this->documentRules($company),
         ];
     }
@@ -74,6 +80,12 @@ abstract class DocumentRequest extends FormRequest
     {
         return [function (Validator $validator): void {
             if ($validator->errors()->has('client_id') || $validator->errors()->has('lines')) {
+                return;
+            }
+
+            if (! $this->currency()->isHome() && $this->rate() === null) {
+                $validator->errors()->add('exchange_rate', 'Enter the rate in rupees per '.$this->currency()->value.', like 83.25.');
+
                 return;
             }
 
@@ -114,12 +126,45 @@ abstract class DocumentRequest extends FormRequest
         return BillingMath::supply(app(CurrentCompany::class)->require(), $this->client());
     }
 
+    /** What the document is billed in: the client's currency (D173). */
+    public function currency(): Currency
+    {
+        return $this->client()->currency;
+    }
+
+    /** Rupees per unit in millionths, for a foreign-currency document. */
+    public function rate(): ?int
+    {
+        return $this->currency()->isHome() ? null : Fx::parseRate($this->input('exchange_rate'));
+    }
+
+    /**
+     * Whether an export goes with IGST (D174): as chosen, else when no LUT covers the date.
+     * Issuing decides again; this prices the draft.
+     */
+    public function exportOption(): ?string
+    {
+        $company = app(CurrentCompany::class)->require();
+
+        if ($this->supply() !== GstSupply::Export || ! $company->gst_registration->isRegular()) {
+            return null;
+        }
+
+        $chosen = $this->input('export_option');
+
+        if ($chosen === 'lut' || $chosen === 'igst') {
+            return $chosen;
+        }
+
+        return CompanyLut::inForce($company, $this->dateField('issue_date') ?? CarbonImmutable::today()) !== null ? 'lut' : 'igst';
+    }
+
     /** @return list<Line> */
     public function lines(): array
     {
         $input = $this->input('lines');
 
-        return $this->priced ??= BillingMath::lines(app(CurrentCompany::class)->require(), $this->supply(), is_array($input) ? $input : []);
+        return $this->priced ??= BillingMath::lines(app(CurrentCompany::class)->require(), $this->supply(), is_array($input) ? $input : [], $this->rate(), $this->exportOption() === 'igst');
     }
 
     /** @return array<string, mixed> the shared fields, ready to fill */
@@ -137,6 +182,9 @@ abstract class DocumentRequest extends FormRequest
             'project_id' => $this->filled('project_id') ? $this->integer('project_id') : null,
             'notes' => $this->filled('notes') ? trim($this->string('notes')->toString()) : null,
             'terms' => $this->filled('terms') ? trim($this->string('terms')->toString()) : null,
+            'currency' => $this->currency()->value,
+            'exchange_rate_micro' => $this->rate(),
+            'foreign_total_minor' => BillingMath::foreignTotal($this->lines()),
             ...BillingMath::totals($this->lines()),
         ];
     }

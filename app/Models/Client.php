@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\ClientKind;
+use App\Enums\Currency;
 use App\Models\Concerns\Audited;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\EncryptsFields;
@@ -30,6 +31,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $gstin_index
  * @property string|null $state_code
  * @property string|null $country
+ * @property Currency $currency what its invoices are billed in (D173)
  * @property string|null $billing_address
  * @property string|null $contact_name
  * @property string|null $email
@@ -42,7 +44,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property-read Collection<int, Invoice> $invoices
  */
 #[Fillable([
-    'company_id', 'name', 'legal_name', 'kind', 'gstin', 'gstin_index', 'state_code', 'country', 'billing_address',
+    'company_id', 'name', 'legal_name', 'kind', 'gstin', 'gstin_index', 'state_code', 'country', 'currency', 'billing_address',
     'contact_name', 'email', 'cc_emails', 'phone', 'payment_terms_days', 'notes', 'archived_at', 'created_by',
 ])]
 class Client extends Model
@@ -55,10 +57,13 @@ class Client extends Model
     {
         return [
             'kind' => ClientKind::class,
+            'currency' => Currency::class,
             'payment_terms_days' => 'integer',
             'archived_at' => 'immutable_datetime',
         ];
     }
+
+    protected $attributes = ['currency' => 'INR'];
 
     /** @return HasMany<Invoice, $this> */
     public function invoices(): HasMany

@@ -30,7 +30,7 @@ use LogicException;
  * not a GSTN upload file. [VERIFY] table layout with the CA. Invoices and credit notes (D166, D169)
  * count from their issue dates, line by line.
  *
- * @phpstan-type Outward array{date: string, invoiceNo: string|null, party: string, gstin: string|null, state: string|null, supply: GstSupply, rate: int, hsn: string|null, taxable: int, igst: int, cgst: int, sgst: int, credit: bool, against: string|null, firstOfDocument: bool}
+ * @phpstan-type Outward array{date: string, invoiceNo: string|null, party: string, gstin: string|null, state: string|null, supply: GstSupply, rate: int, hsn: string|null, taxable: int, igst: int, cgst: int, sgst: int, credit: bool, against: string|null, firstOfDocument: bool, exportType: 'WPAY'|'WOPAY'|null}
  */
 final class TaxReturns
 {
@@ -67,7 +67,7 @@ final class TaxReturns
             if ($row['credit']) {
                 $credits[$key] = isset($credits[$key]) ? $this->add($credits[$key], $line) : [...$line, 'against' => $row['against'], 'registered' => $row['gstin'] !== null];
             } elseif ($row['supply'] === GstSupply::Export) {
-                $exports[$key] = isset($exports[$key]) ? $this->add($exports[$key], $line) : $line;
+                $exports[$key] = isset($exports[$key]) ? $this->add($exports[$key], $line) : [...$line, 'type' => $row['exportType']];
             } elseif ($row['gstin'] !== null) {
                 $b2b[$key] = isset($b2b[$key]) ? $this->add($b2b[$key], $line) : $line;
             } else {
@@ -258,6 +258,7 @@ final class TaxReturns
                 'state' => $tax->party_state, 'supply' => $tax->supply ?? GstSupply::Intra, 'rate' => $tax->rate_bps, 'hsn' => $tax->hsn_sac,
                 'taxable' => $tax->taxable_paise, 'igst' => $tax->igst_paise, 'cgst' => $tax->cgst_paise, 'sgst' => $tax->sgst_paise,
                 'credit' => false, 'against' => null, 'firstOfDocument' => true,
+                'exportType' => $tax->supply === GstSupply::Export ? ($tax->igst_paise > 0 ? 'WPAY' : 'WOPAY') : null,
             ];
         }
 
@@ -294,6 +295,7 @@ final class TaxReturns
             'state' => $invoice->place_of_supply, 'supply' => $invoice->supplyKind(), 'rate' => $line->rate_bps, 'hsn' => $line->hsn_sac,
             'taxable' => $line->taxable_paise, 'igst' => $line->igst_paise, 'cgst' => $line->cgst_paise, 'sgst' => $line->sgst_paise,
             'credit' => $credit, 'against' => $against, 'firstOfDocument' => $first,
+            'exportType' => $invoice->supplyKind() === GstSupply::Export ? ($invoice->export_option === 'igst' ? 'WPAY' : 'WOPAY') : null,
         ];
     }
 

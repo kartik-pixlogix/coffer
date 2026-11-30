@@ -12,6 +12,7 @@ use App\Models\CreditNote;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\InvoiceWriteOff;
+use App\Services\Fx\Revaluations;
 use Carbon\CarbonImmutable;
 
 /**
@@ -19,24 +20,32 @@ use Carbon\CarbonImmutable;
  * credited and written off by then, aged by days past its due date: not yet due, 1–30,
  * 31–60, 61–90 and over 90. The total ties to the trade receivable accounts on that date
  * (the tie test checks it); `ledger` carries that balance so the page can show they agree.
+ * Balances are what each invoice was booked at less what came off it (D173), plus a year-end
+ * revaluation while it is in force (D175); a foreign-currency invoice shows its own balance too.
  */
 final class Receivables
 {
     public const array BUCKETS = ['current' => 'Not yet due', 'd30' => '1–30 days', 'd60' => '31–60 days', 'd90' => '61–90 days', 'older' => 'Over 90 days'];
 
     /**
-     * @return array{asOf: string, buckets: array<string, int>, total: int, ledger: int, clients: list<array{id: int, name: string, buckets: array<string, int>, total: int, oldest: int}>, invoices: list<array{id: int, number: string, client: string, clientId: int, issueDate: string, dueDate: string, total: int, balance: int, daysOverdue: int, bucket: string}>}
+     * @return array{asOf: string, buckets: array<string, int>, total: int, ledger: int, clients: list<array{id: int, name: string, buckets: array<string, int>, total: int, oldest: int}>, invoices: list<array{id: int, number: string, client: string, clientId: int, issueDate: string, dueDate: string, total: int, balance: int, currency: string, foreignBalance: int|null, daysOverdue: int, bucket: string}>}
      */
     public function aging(Company $company, CarbonImmutable $asOf): array
     {
         $on = $asOf->toDateString();
         $settled = fn (string $model, string $date, string $column) => $model::query()->withoutGlobalScope('company')
             ->where('company_id', $company->id)->whereDate($date, '<=', $on)
-            ->groupBy('invoice_id')->selectRaw("invoice_id, SUM({$column}) as amount")->pluck('amount', 'invoice_id');
+            ->groupBy('invoice_id')->selectRaw("invoice_id, COALESCE(SUM({$column}), 0) as amount")->pluck('amount', 'invoice_id');
 
-        $received = $settled(InvoicePayment::class, 'received_on', 'amount_paise + tds_paise');
-        $credited = $settled(CreditNote::class, 'issued_on', 'total_paise');
-        $written = $settled(InvoiceWriteOff::class, 'written_off_on', 'amount_paise');
+        $received = $settled(InvoicePayment::class, 'received_on', 'settled_paise');
+        $credited = $settled(CreditNote::class, 'issued_on', 'settled_paise');
+        $written = $settled(InvoiceWriteOff::class, 'written_off_on', 'settled_paise');
+        $foreign = [
+            $settled(InvoicePayment::class, 'received_on', 'foreign_minor'),
+            $settled(CreditNote::class, 'issued_on', 'foreign_total_minor'),
+            $settled(InvoiceWriteOff::class, 'written_off_on', 'foreign_minor'),
+        ];
+        $revalued = app(Revaluations::class)->adjustmentsOn($company, $asOf);
 
         $invoices = Invoice::query()->withoutGlobalScope('company')->where('company_id', $company->id)
             ->where('status', 'issued')->whereDate('issue_date', '<=', $on)
@@ -48,7 +57,11 @@ final class Receivables
         $rows = [];
 
         foreach ($invoices as $invoice) {
-            $balance = $invoice->total_paise - (int) ($received[$invoice->id] ?? 0) - (int) ($credited[$invoice->id] ?? 0) - (int) ($written[$invoice->id] ?? 0);
+            $balance = $invoice->payable_paise - (int) ($received[$invoice->id] ?? 0) - (int) ($credited[$invoice->id] ?? 0) - (int) ($written[$invoice->id] ?? 0)
+                + ($revalued[$invoice->id] ?? 0);
+            $foreignBalance = $invoice->isForeign()
+                ? (int) $invoice->foreign_total_minor - array_sum(array_map(fn ($part) => (int) ($part[$invoice->id] ?? 0), $foreign))
+                : null;
 
             if ($balance === 0) {
                 continue;
@@ -72,6 +85,8 @@ final class Receivables
                 'dueDate' => $invoice->due_date->toDateString(),
                 'total' => $invoice->total_paise,
                 'balance' => $balance,
+                'currency' => $invoice->currency->value,
+                'foreignBalance' => $foreignBalance,
                 'daysOverdue' => $days,
                 'bucket' => $bucket,
             ];

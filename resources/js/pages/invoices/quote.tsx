@@ -244,7 +244,9 @@ export default function QuoteShow({ quote, can }: Props) {
                                     <div className="iv-total">
                                         <dt>Total ({quote.currency})</dt>
                                         <dd className="t-money">
-                                            {money(quote.foreignTotalMinor ?? 0)}
+                                            {money(
+                                                quote.foreignTotalMinor ?? 0,
+                                            )}
                                         </dd>
                                     </div>
                                     <div>

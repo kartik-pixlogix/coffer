@@ -31,6 +31,8 @@ final class PaymentRequest extends FormRequest
             'received_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today', ...($issued === null ? [] : ['after_or_equal:'.$issued])],
             'amount_paise' => ['required', 'integer', 'min:1', 'max:'.Money::maxPaise()],
             'tds_paise' => ['nullable', 'integer', 'min:0', 'max:'.Money::maxPaise()],
+            // A foreign-currency invoice (D173): the amount in its currency; Invoices::receive needs it.
+            'foreign_minor' => ['nullable', 'integer', 'min:1', 'max:'.Money::MAX_PAISE],
             // A section is needed with TDS; Invoices::receive says so.
             'tds_section' => ['nullable', Rule::enum(TdsSection::class)],
             'money_account_id' => ['required', 'integer', Rule::exists('money_accounts', 'id')->where('company_id', $company->id)->whereNull('archived_at')],

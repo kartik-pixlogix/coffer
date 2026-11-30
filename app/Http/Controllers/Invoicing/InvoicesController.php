@@ -46,7 +46,8 @@ final class InvoicesController extends Controller
         $tab = in_array($request->query('tab'), ['quotes', 'recurring'], true) ? (string) $request->query('tab') : 'invoices';
         $filter = in_array($request->query('status'), self::FILTERS, true) ? (string) $request->query('status') : 'all';
         $search = trim((string) $request->query('q', ''));
-        $owed = 'total_paise - received_paise - tds_paise - credited_paise - written_off_paise';
+        // What is still on the receivable, in rupees (D173).
+        $owed = 'payable_paise - settled_paise';
 
         $issued = Invoice::query()->where('status', InvoiceStatus::Issued->value);
         $kpis = [

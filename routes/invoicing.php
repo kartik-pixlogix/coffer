@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Invoicing\ClientsController;
+use App\Http\Controllers\Invoicing\ExchangeRatesController;
 use App\Http\Controllers\Invoicing\InvoicesController;
 use App\Http\Controllers\Invoicing\InvoiceSettlementsController;
 use App\Http\Controllers\Invoicing\QuotesController;
@@ -12,6 +13,9 @@ use Illuminate\Support\Facades\Route;
 // Invoicing (Phase 13, D165–D170): the Invoices page permission; changes need "Create, issue and
 // send invoices and quotes"; credit notes and write-offs need "Issue credit notes and write off".
 Route::middleware(['auth', 'verified', 'company', 'page:invoices'])->group(function () {
+    // The editor's ECB rate (D171).
+    Route::get('exchange-rates', [ExchangeRatesController::class, 'show'])->middleware('throttle:30,1')->name('exchange-rates.show');
+
     Route::prefix('invoices')->group(function () {
         Route::get('/', [InvoicesController::class, 'index'])->name('invoices.index');
         Route::get('create', [InvoicesController::class, 'create'])->name('invoices.create');

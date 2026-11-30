@@ -25,15 +25,17 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property string|null $unit
  * @property int $quantity_milli
  * @property int $unit_paise
+ * @property int|null $foreign_unit_minor the price in the document's currency (D173)
  * @property int $rate_bps
  * @property int $taxable_paise
+ * @property int|null $foreign_taxable_minor
  * @property int $cgst_paise
  * @property int $sgst_paise
  * @property int $igst_paise
  */
 #[Fillable([
     'company_id', 'lineable_type', 'lineable_id', 'position', 'source_line_id', 'description', 'hsn_sac', 'unit', 'quantity_milli', 'unit_paise',
-    'rate_bps', 'taxable_paise', 'cgst_paise', 'sgst_paise', 'igst_paise',
+    'rate_bps', 'taxable_paise', 'cgst_paise', 'sgst_paise', 'igst_paise', 'foreign_unit_minor', 'foreign_taxable_minor',
 ])]
 class BillingLine extends Model
 {
@@ -50,6 +52,8 @@ class BillingLine extends Model
             'cgst_paise' => 'integer',
             'sgst_paise' => 'integer',
             'igst_paise' => 'integer',
+            'foreign_unit_minor' => 'integer',
+            'foreign_taxable_minor' => 'integer',
         ];
     }
 

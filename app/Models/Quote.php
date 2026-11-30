@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\Currency;
 use App\Enums\QuoteStatus;
 use App\Models\Concerns\Audited;
 use App\Models\Concerns\BelongsToCompany;
@@ -38,6 +39,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property int $sgst_paise
  * @property int $igst_paise
  * @property int $total_paise
+ * @property Currency $currency
+ * @property int|null $exchange_rate_micro
+ * @property int|null $foreign_total_minor
  * @property int|null $invoice_id
  * @property CarbonImmutable|null $sent_at
  * @property int|null $created_by
@@ -48,6 +52,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable([
     'company_id', 'client_id', 'number', 'status', 'issue_date', 'valid_until', 'supply', 'place_of_supply', 'category_id', 'project_id',
     'brought_in_by', 'notes', 'terms', 'subtotal_paise', 'cgst_paise', 'sgst_paise', 'igst_paise', 'total_paise', 'invoice_id', 'sent_at', 'created_by',
+    'currency', 'exchange_rate_micro', 'foreign_total_minor',
 ])]
 class Quote extends Model
 {
@@ -66,9 +71,14 @@ class Quote extends Model
             'sgst_paise' => 'integer',
             'igst_paise' => 'integer',
             'total_paise' => 'integer',
+            'currency' => Currency::class,
+            'exchange_rate_micro' => 'integer',
+            'foreign_total_minor' => 'integer',
             'sent_at' => 'immutable_datetime',
         ];
     }
+
+    protected $attributes = ['currency' => 'INR'];
 
     /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo

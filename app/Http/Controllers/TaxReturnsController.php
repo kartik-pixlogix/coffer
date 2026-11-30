@@ -7,15 +7,18 @@ namespace App\Http\Controllers;
 use App\Enums\TdsSection;
 use App\Ledger\FiscalYears;
 use App\Models\GstPayment;
+use App\Models\GstRefund;
 use App\Models\MoneyAccount;
 use App\Models\TdsChallan;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\Reports\Exports\Xlsx;
+use App\Services\Tax\GstRefunds;
 use App\Services\Tax\GstStates;
 use App\Services\Tax\TaxPayments;
 use App\Services\Tax\TaxReturns;
 use App\Support\CurrentCompany;
+use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -64,7 +67,13 @@ final class TaxReturnsController extends Controller
             'tdsOwed' => $payments->balances($company, $end)['tdsPayable'],
             'gstPayments' => GstPayment::query()->where('period', $month->toDateString())->with('voucherEntry:id,voucher_no')->orderBy('paid_on')->get()
                 ->map(fn (GstPayment $p) => ['id' => $p->id, 'paidOn' => $p->paid_on->toDateString(), 'reference' => $p->reference, 'cashPaise' => $p->cash_paise, 'voucher' => $p->voucher()])->values(),
-            'accounts' => MoneyAccount::query()->whereNull('archived_at')->orderBy('position')->orderBy('id')->get()
+            // IGST paid on exports and claimed back (D174).
+            'refunds' => [
+                'due' => app(GstRefunds::class)->due($company, CarbonImmutable::today()),
+                'rows' => GstRefund::query()->with('voucherEntry:id,voucher_no')->orderByDesc('received_on')->orderByDesc('id')->limit(20)->get()
+                    ->map(fn (GstRefund $r) => ['id' => $r->id, 'receivedOn' => $r->received_on->toDateString(), 'amount' => $r->amount_paise, 'reference' => $r->reference, 'voucher' => $r->voucher()])->values(),
+            ],
+            'accounts' => MoneyAccount::query()->whereNull('archived_at')->where('currency', 'INR')->orderBy('position')->orderBy('id')->get()
                 ->map(fn (MoneyAccount $a) => ['value' => (string) $a->id, 'label' => $a->name])->values(),
             'can' => ['manage' => $user->can('action.tax.manage')],
             'today' => CarbonImmutable::today()->toDateString(),
@@ -129,6 +138,38 @@ final class TaxReturnsController extends Controller
         $user = $request->user();
         $payments->delete($current->require(), $gstPayment, $user);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'GST payment deleted; its entry was reversed']);
+
+        return back();
+    }
+
+    public function storeRefund(Request $request, CurrentCompany $current, GstRefunds $refunds): RedirectResponse
+    {
+        $this->authorizeManage($request);
+        $company = $current->require();
+        $data = $request->validate([
+            'received_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'amount_paise' => ['required', 'integer', 'min:1', 'max:'.Money::maxPaise()],
+            'money_account_id' => ['required', 'integer', Rule::exists('money_accounts', 'id')->where('company_id', $company->id)->whereNull('archived_at')->where('currency', 'INR')],
+            'reference' => ['nullable', 'string', 'max:64'],
+        ], [
+            'amount_paise.required' => 'Enter the amount refunded.',
+            'money_account_id.exists' => 'Pick an active rupee account.',
+        ]);
+        /** @var User $user */
+        $user = $request->user();
+        $refunds->record($company, CarbonImmutable::parse($data['received_on']), (int) $data['amount_paise'], MoneyAccount::query()->findOrFail((int) $data['money_account_id']), $data['reference'] ?? null, $user);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'IGST refund of '.Money::format((int) $data['amount_paise']).' recorded']);
+
+        return back();
+    }
+
+    public function destroyRefund(Request $request, GstRefund $gstRefund, CurrentCompany $current, GstRefunds $refunds): RedirectResponse
+    {
+        $this->authorizeManage($request);
+        /** @var User $user */
+        $user = $request->user();
+        $refunds->delete($current->require(), $gstRefund, $user);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'IGST refund deleted; its entry was reversed']);
 
         return back();
     }

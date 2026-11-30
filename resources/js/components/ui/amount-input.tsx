@@ -31,6 +31,8 @@ export type AmountInputProps = FieldMessageProps & {
     align?: 'left' | 'right';
     /** Trailing caption inside the field: "/ hour", "/ month" (Team.dc.html). */
     suffix?: ReactNode;
+    /** The currency sign in front (D171): "₹" by default, "$" for a dollar amount. */
+    prefix?: ReactNode;
     /**
      * Form field name. A hidden input with this name carries the value in paise, so
      * plain form posts never see the grouped text.
@@ -70,6 +72,7 @@ export function AmountInput({
     size = 'md',
     align = 'left',
     suffix,
+    prefix = '₹',
     name,
     wrapClassName,
     fieldClassName,
@@ -179,7 +182,7 @@ export function AmountInput({
             )}
         >
             <span className="cf-prefix" aria-hidden="true">
-                ₹
+                {prefix}
             </span>
             <input
                 ref={mergeRefs(ref, inputRef)}
