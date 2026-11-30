@@ -37,8 +37,10 @@ final class IssueInvite
         ?int $partnerId = null,
         ?int $memberId = null,
     ): Invite {
-        // Spec §20 soft limit (D82): people across the workspace, waiting email invites included.
-        $this->usage->ensureCanAdd($company->workspace, PlanLimit::Users);
+        // Spec §20 soft limit (D82): people across the workspace, waiting email invites included. An accountant takes no seat (D181).
+        if ($role !== CompanyRole::Accountant) {
+            $this->usage->ensureCanAdd($company->workspace, PlanLimit::Users);
+        }
         $token = Invite::newToken();
 
         /** @var Invite $invite */
@@ -63,7 +65,9 @@ final class IssueInvite
 
     public function link(Company $company, User $inviter, CompanyRole $role, int $days = Invite::DEFAULT_EXPIRY_DAYS): Invite
     {
-        $this->usage->ensureCanAdd($company->workspace, PlanLimit::Users);
+        if ($role !== CompanyRole::Accountant) {
+            $this->usage->ensureCanAdd($company->workspace, PlanLimit::Users);
+        }
 
         return DB::transaction(function () use ($company, $inviter, $role, $days): Invite {
             // One live share link per company: "New link" stops the old one working.

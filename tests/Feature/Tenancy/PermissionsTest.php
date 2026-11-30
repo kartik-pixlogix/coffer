@@ -19,14 +19,15 @@ test('each role gets exactly the spec §2 default pages and actions', function (
     app(CurrentCompany::class)->set($company, $role);
 
     foreach (Catalog::PAGES as $page => $definition) {
-        $expected = $role === CompanyRole::Admin || $definition['defaults'][$role->value];
+        // The Accountant's pages are fixed read-only (D181), not part of the matrix.
+        $expected = $role === CompanyRole::Accountant ? in_array($page, Catalog::ACCOUNTANT_PAGES, true) : ($role === CompanyRole::Admin || $definition['defaults'][$role->value]);
 
         expect($user->can(Catalog::pagePermission($page)))
             ->toBe($expected, "{$role->value} → page {$page}");
     }
 
     foreach (Catalog::ACTIONS as $action => $definition) {
-        $expected = $role === CompanyRole::Admin || $definition['defaults'][$role->value];
+        $expected = $role !== CompanyRole::Accountant && ($role === CompanyRole::Admin || $definition['defaults'][$role->value]);
 
         expect($user->can(Catalog::actionPermission($action)))
             ->toBe($expected, "{$role->value} → action {$action}");

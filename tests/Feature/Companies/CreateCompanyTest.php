@@ -140,7 +140,7 @@ test('launching a Single company creates everything in one go', function () {
         ->and($company->opening_balance_paise)->toBe(2_50_000_00)
         ->and($company->roleOf($user))->toBe(CompanyRole::Admin)
         ->and(session(CurrentCompany::SESSION_KEY))->toBe($company->id)
-        ->and(Role::query()->where('company_id', $company->id)->count())->toBe(4);
+        ->and(Role::query()->where('company_id', $company->id)->count())->toBe(count(CompanyRole::cases()));
 
     $partners = Partner::query()->withoutGlobalScopes()->where('company_id', $company->id)->orderBy('position')->get();
     expect($partners->pluck('name')->all())->toBe(['Aarav Mehta', 'Ishita Rao'])

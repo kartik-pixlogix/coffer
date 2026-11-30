@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Permissions;
 
+use App\Enums\CompanyRole;
 use App\Models\User;
 use App\Support\CurrentCompany;
 
@@ -32,6 +33,11 @@ final class Access
         // Billing is the workspace owner's in every company, whatever their role there (spec §20, D80).
         if ($permission === Catalog::pagePermission('billing') && $company->workspace->isOwnedBy($user)) {
             return true;
+        }
+
+        // The Accountant's access is fixed read-only (D181), whatever the stored matrix says.
+        if ($this->current->role() === CompanyRole::Accountant) {
+            return in_array($permission, Catalog::defaultsFor(CompanyRole::Accountant), true);
         }
 
         if (Catalog::isLocked($permission)) {

@@ -80,7 +80,13 @@ type Props = {
     offboardings: VaultOffboardingRow[];
 };
 
-const ROLES: CompanyRole[] = ['admin', 'partner', 'member', 'viewer'];
+const ROLES: CompanyRole[] = [
+    'admin',
+    'partner',
+    'member',
+    'viewer',
+    'accountant',
+];
 
 function waitingText(count: number): string {
     if (count === 0) {

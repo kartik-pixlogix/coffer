@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Invites;
 
 use App\Actions\Companies\SetCompanyRole;
+use App\Enums\CompanyRole;
 use App\Enums\PlanLimit;
 use App\Models\Invite;
 use App\Models\Member;
@@ -45,7 +46,7 @@ final class AcceptInvite
             }
 
             // A share link can be used many times, so it meets the plan's user limit here (D82).
-            if ($locked->isLink() && ! $this->usage->hasRoomFor($company->workspace, PlanLimit::Users, $user->id)) {
+            if ($locked->isLink() && $locked->role !== CompanyRole::Accountant && ! $this->usage->hasRoomFor($company->workspace, PlanLimit::Users, $user->id)) {
                 throw ValidationException::withMessages(['invite' => "{$company->name} has no room for more people on its plan. Ask {$locked->inviter->name} to upgrade, then use the link again."]);
             }
 

@@ -11,6 +11,8 @@ enum CompanyRole: string
     case Partner = 'partner';
     case Member = 'member';
     case Viewer = 'viewer';
+    /** An outside accountant (D181): sees and exports the books, changes nothing, no vault. */
+    case Accountant = 'accountant';
 
     public function label(): string
     {
@@ -20,7 +22,7 @@ enum CompanyRole: string
     /** "an Admin", "a Partner" … for copy like "Kabir Shah is now a Partner". */
     public function withArticle(): string
     {
-        return ($this === self::Admin ? 'an ' : 'a ').$this->label();
+        return (in_array($this, [self::Admin, self::Accountant], true) ? 'an ' : 'a ').$this->label();
     }
 
     /**

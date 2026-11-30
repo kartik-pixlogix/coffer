@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Billing;
 
+use App\Enums\CompanyRole;
 use App\Enums\InviteKind;
 use App\Enums\PlanLimit;
 use App\Exceptions\PlanLimitReached;
@@ -46,7 +47,8 @@ final class PlanUsage
         return match ($limit) {
             // Archived companies free their slot; deleted ones are soft-deleted (V4, D139).
             PlanLimit::Companies => Company::query()->where('workspace_id', $workspace->id)->whereNull('archived_at')->count(),
-            PlanLimit::Users => Membership::query()->whereIn('company_id', $companies)->distinct()->count('user_id'),
+            // An outside accountant doesn't take a seat (D181).
+            PlanLimit::Users => Membership::query()->whereIn('company_id', $companies)->where('role', '!=', CompanyRole::Accountant->value)->distinct()->count('user_id'),
             PlanLimit::VaultItems => VaultItem::query()->withoutGlobalScope('company')->whereIn('company_id', $companies)->count(),
             PlanLimit::Storage => (int) ceil($this->storageBytes($companies) / 1_048_576),
         };
@@ -101,6 +103,7 @@ final class PlanUsage
             $used += Invite::query()->withoutGlobalScope('company')
                 ->whereIn('company_id', Company::query()->where('workspace_id', $workspace->id)->select('id'))
                 ->where('kind', InviteKind::Email->value)
+                ->where('role', '!=', CompanyRole::Accountant->value)
                 ->pending()
                 ->count();
         }

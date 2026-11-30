@@ -38,7 +38,9 @@ const ROLE_DESCRIPTIONS: Record<CompanyRole, string> = {
     partner:
         'All finances and reports. Records income, expenses and settlements.',
     member: 'Logs their own hours and expenses. Sees vault items shared with them.',
-    viewer: 'Read-only reports and statements. Good for your accountant.',
+    viewer: 'Read-only reports and statements.',
+    accountant:
+        'Your CA: sees and exports the books, reports, tax and audit trail. Changes nothing, no vault, takes no seat.',
 };
 
 /** "expires in 5 days", "expires today" */
@@ -103,8 +105,8 @@ export function InviteModal({
         .filter(Boolean);
     const emailBad = list.some((e) => !EMAIL.test(e));
     const roles: CompanyRole[] = canInviteAdmins
-        ? ['admin', 'partner', 'member', 'viewer']
-        : ['partner', 'member', 'viewer'];
+        ? ['admin', 'partner', 'member', 'viewer', 'accountant']
+        : ['partner', 'member', 'viewer', 'accountant'];
 
     const send = () => {
         router.post(

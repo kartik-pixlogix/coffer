@@ -5,6 +5,7 @@ use App\Exceptions\PageDeniedException;
 use App\Http\Middleware\BlockVaultWhileImpersonating;
 use App\Http\Middleware\EnsureHasCompany;
 use App\Http\Middleware\EnsurePageAllowed;
+use App\Http\Middleware\EnsureRoleCanWrite;
 use App\Http\Middleware\EnsureVaultUnlocked;
 use App\Http\Middleware\EnsureWorkspaceNotSuspended;
 use App\Http\Middleware\EnsureWorkspaceWritable;
@@ -47,6 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             EnsureWorkspaceNotSuspended::class,
             EnsureWorkspaceWritable::class,
+            EnsureRoleCanWrite::class,
             GuardAccountSecurity::class,
             // D146: capped, because LiteSpeed (Hostinger) answers 500 when one header passes ~8 KB;
             // the page's own modulepreload tags still list every chunk.

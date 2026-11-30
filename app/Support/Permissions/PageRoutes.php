@@ -32,6 +32,7 @@ final class PageRoutes
         'invoices' => 'invoices.index',
         'receivables' => 'receivables.index',
         'bank' => 'bank.index',
+        'exports' => 'exports.index',
         'journal' => 'reports.journal',
         'audit_trail' => 'audit.index',
         'vault' => 'vault.index',

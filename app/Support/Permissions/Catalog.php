@@ -39,6 +39,7 @@ final class Catalog
         'chart_of_accounts' => ['label' => 'Chart of accounts', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'tax' => ['label' => 'Tax (GST and TDS)', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'journal' => ['label' => 'Journal', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
+        'exports' => ['label' => 'Exports for your accountant', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'audit_trail' => ['label' => 'Audit trail', 'defaults' => ['partner' => true, 'member' => false, 'viewer' => false]],
         'vault' => ['label' => 'Credentials vault', 'defaults' => ['partner' => true, 'member' => true, 'viewer' => false], 'note' => 'Members see items shared with them'],
         'settings' => ['label' => 'Settings', 'defaults' => ['partner' => false, 'member' => false, 'viewer' => false]],
@@ -69,8 +70,17 @@ final class Catalog
         'vault.export' => ['label' => 'Export and view audit log', 'group' => 'Vault', 'defaults' => ['partner' => false, 'member' => false, 'viewer' => false]],
     ];
 
-    /** Roles whose column is editable (Admin is locked to full access). */
+    /** Roles whose column is editable (Admin is locked to full access, the Accountant to read-only). */
     public const array EDITABLE_ROLES = [CompanyRole::Partner, CompanyRole::Member, CompanyRole::Viewer];
+
+    /**
+     * What an Accountant may open (D181): the books, reports, tax, the audit trail and exports.
+     * Fixed, not part of the editable matrix; never an action, the vault, settings or billing.
+     */
+    public const array ACCOUNTANT_PAGES = [
+        'dashboard', 'partners', 'income', 'invoices', 'receivables', 'bank', 'expenses', 'capital_accounts', 'partner_loans', 'settlements',
+        'reports', 'trial_balance', 'balance_sheet', 'cash_flow', 'chart_of_accounts', 'tax', 'journal', 'audit_trail', 'exports',
+    ];
 
     public static function pagePermission(string $page): string
     {
@@ -96,6 +106,10 @@ final class Catalog
     {
         if ($role === CompanyRole::Admin) {
             return self::all();
+        }
+
+        if ($role === CompanyRole::Accountant) {
+            return array_map(self::pagePermission(...), self::ACCOUNTANT_PAGES);
         }
 
         $names = [];

@@ -416,6 +416,7 @@ const ROLES: Record<CompanyRole, string> = {
     partner: 'Partner',
     member: 'Member',
     viewer: 'Viewer',
+    accountant: 'Accountant',
 };
 
 export const formatRole = (role: CompanyRole): string => ROLES[role];

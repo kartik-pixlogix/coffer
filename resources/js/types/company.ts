@@ -1,6 +1,11 @@
 export type CompanyType = 'single' | 'jv';
 
-export type CompanyRole = 'admin' | 'partner' | 'member' | 'viewer';
+export type CompanyRole =
+    | 'admin'
+    | 'partner'
+    | 'member'
+    | 'viewer'
+    | 'accountant';
 
 export type WorkspaceSummary = {
     id: number;
