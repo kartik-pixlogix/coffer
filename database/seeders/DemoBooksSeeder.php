@@ -28,6 +28,7 @@ use App\Ledger\ChartOfAccounts;
 use App\Ledger\OpeningBalance;
 use App\Models\Category;
 use App\Models\Company;
+use App\Models\CompanyLut;
 use App\Models\Expense;
 use App\Models\InvoiceSettings;
 use App\Models\Member;
@@ -38,6 +39,7 @@ use App\Models\SalaryRun;
 use App\Models\Side;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Services\Fx\Conversions;
 use App\Services\Invoicing\BillingMath;
 use App\Services\Invoicing\Invoices;
 use App\Services\Invoicing\Quotes;
@@ -48,6 +50,7 @@ use App\Services\Tax\TaxPayments;
 use App\Services\Team\SalaryGenerator;
 use App\Services\Timesheets\Hours;
 use App\Support\CurrentCompany;
+use App\Support\Fx;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
@@ -122,6 +125,7 @@ class DemoBooksSeeder extends Seeder
         private readonly Quotes $quotes,
         private readonly RecurringInvoices $recurring,
         private readonly SaveClient $clients,
+        private readonly Conversions $conversions,
     ) {}
 
     public function run(): void
@@ -328,7 +332,8 @@ class DemoBooksSeeder extends Seeder
      * Vertex Labs invoicing demo (D165–D170), with dummy clients and settings: an inter-state
      * client paid with TDS held back, an export paid in full, an overdue invoice with a credit
      * note, a B2C invoice not yet due, a draft, a sent quote and a monthly retainer. Saarthi's
-     * pinned figures are untouched.
+     * pinned figures are untouched. Phase 14 (D171–D175): a dummy LUT, Acme billed in US dollars
+     * and paid into an EEFC account at a better rate, part of it converted to rupees.
      */
     private function invoicing(Company $company, MoneyAccount $account, Partner $aarav, User $by): void
     {
@@ -348,18 +353,23 @@ class DemoBooksSeeder extends Seeder
 
         $northwind = $client(['name' => 'Northwind Analytics', 'legal_name' => 'Northwind Analytics Pvt Ltd', 'kind' => ClientKind::Registered, 'gstin' => '29AACCN2345L1Z3', 'state_code' => '29',
             'billing_address' => "2nd floor, Prestige Tech Park\nOuter Ring Road, Bengaluru 560103", 'contact_name' => 'Priya Nair', 'email' => 'accounts@northwind.example', 'payment_terms_days' => 30]);
-        $acme = $client(['name' => 'Acme Inc', 'kind' => ClientKind::Foreign, 'country' => 'USA', 'billing_address' => "500 Market Street\nSan Francisco, CA 94105", 'contact_name' => 'Dana Lee', 'email' => 'ap@acme.example']);
+        $acme = $client(['name' => 'Acme Inc', 'kind' => ClientKind::Foreign, 'country' => 'USA', 'currency' => 'USD', 'billing_address' => "500 Market Street\nSan Francisco, CA 94105", 'contact_name' => 'Dana Lee', 'email' => 'ap@acme.example']);
         $kiran = $client(['name' => 'Kiran Exports', 'legal_name' => 'Kiran Exports LLP', 'kind' => ClientKind::Registered, 'gstin' => '27AABCK4321M1Z6', 'state_code' => '27',
             'billing_address' => "Plot 14, MIDC Bhosari\nPune 411026", 'email' => 'finance@kiran.example']);
         $rhea = $client(['name' => 'Rhea Kapoor', 'kind' => ClientKind::Unregistered, 'state_code' => '27', 'billing_address' => 'Koregaon Park, Pune', 'email' => 'rhea@example.com']);
 
+        // A dummy letter of undertaking for 2026-27, so exports go out without IGST (D174).
+        CompanyLut::query()->create(['company_id' => $company->id, 'arn' => 'AD270326012345K', 'filed_on' => '2026-03-28', 'valid_from' => '2026-04-01', 'valid_to' => '2027-03-31', 'created_by' => $by->id]);
+        $eefc = MoneyAccount::query()->create(['company_id' => $company->id, 'name' => 'HDFC EEFC (USD)', 'kind' => 'bank', 'currency' => 'USD', 'bank_label' => 'HDFC ·· 7781', 'position' => 5]);
+
         $category = $this->category($company, 'income', 'Project')->id;
-        $raise = function ($client, string $date, array $lines, bool $issue = true, ?int $terms = null) use ($company, $category, $aarav, $by) {
+        $raise = function ($client, string $date, array $lines, bool $issue = true, ?int $terms = null, ?int $rate = null) use ($company, $category, $aarav, $by) {
             $supply = BillingMath::supply($company, $client);
-            $priced = BillingMath::lines($company, $supply, $lines);
+            $priced = BillingMath::lines($company, $supply, $lines, $rate);
             $issued = CarbonImmutable::parse($date);
             $draft = $this->invoices->saveDraft($company, null, [
                 'client_id' => $client->id, 'supply' => $supply->value, 'place_of_supply' => BillingMath::placeOfSupply($company, $client),
+                'currency' => $client->currency->value, 'exchange_rate_micro' => $rate, 'foreign_total_minor' => BillingMath::foreignTotal($priced),
                 'category_id' => $category, 'brought_in_by' => $aarav->id, 'issue_date' => $issued->toDateString(),
                 'due_date' => $issued->addDays($terms ?? $this->invoices->terms($company, $client))->toDateString(),
                 'terms' => 'Payment within the due date by bank transfer or UPI.', ...BillingMath::totals($priced),
@@ -373,9 +383,11 @@ class DemoBooksSeeder extends Seeder
         $august = $raise($northwind, '2026-08-10', [$line('Analytics dashboard — design and build', '1', 2_00_000_00), $line('Data pipeline setup', '20', 2_000_00, 'HRS')]);
         $this->invoices->receive($company, $august, CarbonImmutable::parse('2026-09-08'), $august->total_paise - 24_000_00, 24_000_00, TdsSection::Professional, $account, PaymentMethod::Bank, 'NEFT N26090812345', $by);
 
-        // An export of services, zero-rated, paid in full.
-        $export = $raise($acme, '2026-09-12', [$line('Mobile app — phase 1', '1', 3_00_000_00)]);
-        $this->invoices->receive($company, $export, CarbonImmutable::parse('2026-10-03'), $export->total_paise, 0, null, $account, PaymentMethod::Bank, 'SWIFT ACME0310', $by);
+        // An export of services in US dollars under the LUT, paid into the EEFC account at a better
+        // rate (an exchange gain), and part of it converted to rupees later.
+        $export = $raise($acme, '2026-09-12', [$line('Mobile app — phase 1', '1', 3_600_00)], rate: 83_250_000);
+        $this->invoices->receive($company, $export, CarbonImmutable::parse('2026-10-03'), Fx::toPaise(3_600_00, 83_900_000), 0, null, $eefc, PaymentMethod::Bank, 'SWIFT ACME0310', $by, foreignMinor: 3_600_00);
+        $this->conversions->convert($company, $eefc, $account, CarbonImmutable::parse('2026-10-20'), 2_000_00, 1_68_200_00, 'FX deal 20/10', $by);
 
         // Overdue, with a discount given by credit note.
         $october = $raise($northwind, '2026-10-05', [$line('Monthly support — October', '1', 1_50_000_00), $line('Extra reports', '6', 5_000_00)], terms: 15);
@@ -387,10 +399,11 @@ class DemoBooksSeeder extends Seeder
         // A draft not yet issued.
         $raise($kiran, '2026-11-14', [$line('Catalogue site — milestone 2', '1', 80_000_00)], issue: false);
 
-        // A sent quote.
-        $quoteLines = BillingMath::lines($company, BillingMath::supply($company, $acme), [$line('Mobile app — phase 2', '1', 4_50_000_00)]);
+        // A sent quote, in dollars.
+        $quoteLines = BillingMath::lines($company, BillingMath::supply($company, $acme), [$line('Mobile app — phase 2', '1', 5_400_00)], 84_000_000);
         $quote = $this->quotes->save($company, null, [
             'client_id' => $acme->id, 'supply' => BillingMath::supply($company, $acme)->value, 'place_of_supply' => null, 'category_id' => $category,
+            'currency' => 'USD', 'exchange_rate_micro' => 84_000_000, 'foreign_total_minor' => BillingMath::foreignTotal($quoteLines),
             'brought_in_by' => $aarav->id, 'issue_date' => '2026-11-12', 'valid_until' => '2026-12-12', ...BillingMath::totals($quoteLines),
         ], $quoteLines, $by);
         $this->quotes->mark($quote, QuoteStatus::Sent);

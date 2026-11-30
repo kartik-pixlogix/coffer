@@ -52,8 +52,9 @@ test('issuing posts the receivable, income at the taxable value and GST output, 
         ->and(issueInvoice($books, $client, [[5_000_00, 1800]])->number)->toBe('INV/2026-27/0002');
 });
 
-test('an inter-state client is charged IGST and an export is zero-rated', function () {
+test('an inter-state client is charged IGST and an export under LUT is zero-rated', function () {
     $books = invoicingBooks();
+    addLut($books);
     $karnataka = invoicingClient($books->company, gstin: '29AABCK8888Z1Z5', name: 'Kiran Exports');
     $usa = invoicingClient($books->company, ClientKind::Foreign, name: 'Acme Inc');
 

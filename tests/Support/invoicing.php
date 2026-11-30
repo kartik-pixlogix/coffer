@@ -5,9 +5,11 @@ declare(strict_types=1);
 use App\Enums\AccountRole;
 use App\Enums\ClientKind;
 use App\Enums\CompanyRole;
+use App\Enums\Currency;
 use App\Enums\GstRegistration;
 use App\Models\Client;
 use App\Models\Company;
+use App\Models\CompanyLut;
 use App\Models\Invoice;
 use App\Models\MoneyAccount;
 use App\Models\Partner;
@@ -50,6 +52,46 @@ function issueInvoice(object $books, Client $client, array $lines, string $date 
         'client_id' => $client->id, 'supply' => $supply->value, 'place_of_supply' => BillingMath::placeOfSupply($company, $client),
         'category_id' => category($company, 'income', 'Project')->id, 'brought_in_by' => $books->aarav->id,
         'issue_date' => $date, 'due_date' => CarbonImmutable::parse($date)->addDays($terms)->toDateString(), ...BillingMath::totals($priced),
+    ], $priced, $books->admin);
+
+    return $invoices->issue($company, $draft, $books->admin);
+}
+
+/*
+| Multi-currency fixtures (Phase 14, D171–D175).
+*/
+
+function usdClient(object $books, string $name = 'Acme Inc'): Client
+{
+    $client = invoicingClient($books->company, ClientKind::Foreign, name: $name);
+    $client->update(['currency' => Currency::USD]);
+
+    return $client;
+}
+
+function addLut(object $books, string $from = '2026-04-01', string $to = '2027-03-31'): CompanyLut
+{
+    return CompanyLut::query()->create(['company_id' => $books->company->id, 'arn' => 'AD270426000123X', 'filed_on' => '2026-03-20', 'valid_from' => $from, 'valid_to' => $to]);
+}
+
+function usdAccount(object $books, ?int $sideId = null): MoneyAccount
+{
+    return MoneyAccount::query()->create(['company_id' => $books->company->id, 'name' => 'HDFC EEFC USD', 'kind' => 'bank', 'currency' => 'USD', 'side_id' => $sideId, 'position' => 9]);
+}
+
+/** Draft and issue an invoice in the client's currency: one line per [price in cents, rate bps], at `$rate` (millionths). */
+function issueForeignInvoice(object $books, Client $client, array $lines, int $rate, string $date = '2026-10-10', ?string $exportOption = null): Invoice
+{
+    $company = $books->company->fresh();
+    $supply = BillingMath::supply($company, $client);
+    $igst = $exportOption === 'igst' || ($exportOption === null && CompanyLut::inForce($company, CarbonImmutable::parse($date)) === null);
+    $priced = BillingMath::lines($company, $supply, array_map(fn (array $l) => ['description' => 'Design sprint', 'hsn_sac' => '998314', 'quantity' => '1', 'unit_paise' => $l[0], 'rate_bps' => $l[1]], $lines), $rate, $igst);
+    $invoices = app(Invoices::class);
+    $draft = $invoices->saveDraft($company, null, [
+        'client_id' => $client->id, 'supply' => $supply->value, 'place_of_supply' => BillingMath::placeOfSupply($company, $client),
+        'currency' => $client->currency->value, 'exchange_rate_micro' => $rate, 'export_option' => $exportOption, 'foreign_total_minor' => BillingMath::foreignTotal($priced),
+        'category_id' => category($company, 'income', 'Project')->id, 'brought_in_by' => $books->aarav->id,
+        'issue_date' => $date, 'due_date' => CarbonImmutable::parse($date)->addDays(30)->toDateString(), ...BillingMath::totals($priced),
     ], $priced, $books->admin);
 
     return $invoices->issue($company, $draft, $books->admin);
