@@ -10,19 +10,26 @@ use App\Actions\Expenses\PayerInput;
 use App\Actions\Expenses\RecordExpense;
 use App\Actions\Income\IncomeData;
 use App\Actions\Income\RecordIncome;
+use App\Actions\Invoicing\SaveClient;
 use App\Actions\Loans\LoanData;
 use App\Actions\Loans\RecordLoan;
 use App\Actions\Reimbursements\PayReimbursement;
 use App\Actions\Settlements\RecordSettlementTransfer;
 use App\Enums\CapitalMovementKind;
+use App\Enums\ClientKind;
 use App\Enums\PayerMode;
 use App\Enums\PayerType;
+use App\Enums\PaymentMethod;
 use App\Enums\ProjectStatus;
+use App\Enums\QuoteStatus;
+use App\Enums\RecurringFrequency;
+use App\Enums\TdsSection;
 use App\Ledger\ChartOfAccounts;
 use App\Ledger\OpeningBalance;
 use App\Models\Category;
 use App\Models\Company;
 use App\Models\Expense;
+use App\Models\InvoiceSettings;
 use App\Models\Member;
 use App\Models\MoneyAccount;
 use App\Models\Partner;
@@ -31,6 +38,10 @@ use App\Models\SalaryRun;
 use App\Models\Side;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Services\Invoicing\BillingMath;
+use App\Services\Invoicing\Invoices;
+use App\Services\Invoicing\Quotes;
+use App\Services\Invoicing\RecurringInvoices;
 use App\Services\Security\SealedFields;
 use App\Services\Tax\TaxDocuments;
 use App\Services\Tax\TaxPayments;
@@ -40,6 +51,7 @@ use App\Support\CurrentCompany;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -106,6 +118,10 @@ class DemoBooksSeeder extends Seeder
         private readonly RecordSettlementTransfer $transfers,
         private readonly TaxDocuments $taxes,
         private readonly TaxPayments $taxPayments,
+        private readonly Invoices $invoices,
+        private readonly Quotes $quotes,
+        private readonly RecurringInvoices $recurring,
+        private readonly SaveClient $clients,
     ) {}
 
     public function run(): void
@@ -299,11 +315,92 @@ class DemoBooksSeeder extends Seeder
         ], 40_000_00);
         $this->approved($company, $by, 'UX audit — freelance designer', 'Office & misc', $audit, [$this->fromAccount($account, 36_000_00)], PayerMode::Company, amount: 40_000_00, tax: $designer['attributes']);
 
+        $this->invoicing($company, $account, $partners['Aarav Mehta'], $by);
+
         // GST for each closed month paid on the 20th of the next (set-off first, then cash).
         foreach (range(0, 5) as $month) {
             $period = $start->addMonths($month);
             $this->taxPayments->payGst($company, $period, $period->addMonth()->setDay(20), $account, 'CPIN'.$period->format('Ym').'01', $by);
         }
+    }
+
+    /**
+     * Vertex Labs invoicing demo (D165–D170), with dummy clients and settings: an inter-state
+     * client paid with TDS held back, an export paid in full, an overdue invoice with a credit
+     * note, a B2C invoice not yet due, a draft, a sent quote and a monthly retainer. Saarthi's
+     * pinned figures are untouched.
+     */
+    private function invoicing(Company $company, MoneyAccount $account, Partner $aarav, User $by): void
+    {
+        InvoiceSettings::for($company)->fill([
+            'payment_terms_days' => 15,
+            'upi_vpa' => 'vertexlabs@hdfcbank',
+            'signatory' => 'Aarav Mehta, Director',
+            'bank_details' => "Vertex Labs Pvt Ltd\nHDFC Bank, Baner, Pune\nA/c 50200012345678 · IFSC HDFC0001234",
+            'footer' => 'CIN U72900PN2021PTC123456 · accounts@vertexlabs.in',
+            'webhook_token' => Str::random(40),
+        ])->save();
+
+        $client = fn (array $fields) => $this->clients->save($company, null, [
+            'legal_name' => null, 'gstin' => null, 'state_code' => null, 'country' => 'India', 'contact_name' => null, 'cc_emails' => null,
+            'phone' => null, 'payment_terms_days' => null, 'notes' => null, ...$fields,
+        ], $by);
+
+        $northwind = $client(['name' => 'Northwind Analytics', 'legal_name' => 'Northwind Analytics Pvt Ltd', 'kind' => ClientKind::Registered, 'gstin' => '29AACCN2345L1Z3', 'state_code' => '29',
+            'billing_address' => "2nd floor, Prestige Tech Park\nOuter Ring Road, Bengaluru 560103", 'contact_name' => 'Priya Nair', 'email' => 'accounts@northwind.example', 'payment_terms_days' => 30]);
+        $acme = $client(['name' => 'Acme Inc', 'kind' => ClientKind::Foreign, 'country' => 'USA', 'billing_address' => "500 Market Street\nSan Francisco, CA 94105", 'contact_name' => 'Dana Lee', 'email' => 'ap@acme.example']);
+        $kiran = $client(['name' => 'Kiran Exports', 'legal_name' => 'Kiran Exports LLP', 'kind' => ClientKind::Registered, 'gstin' => '27AABCK4321M1Z6', 'state_code' => '27',
+            'billing_address' => "Plot 14, MIDC Bhosari\nPune 411026", 'email' => 'finance@kiran.example']);
+        $rhea = $client(['name' => 'Rhea Kapoor', 'kind' => ClientKind::Unregistered, 'state_code' => '27', 'billing_address' => 'Koregaon Park, Pune', 'email' => 'rhea@example.com']);
+
+        $category = $this->category($company, 'income', 'Project')->id;
+        $raise = function ($client, string $date, array $lines, bool $issue = true, ?int $terms = null) use ($company, $category, $aarav, $by) {
+            $supply = BillingMath::supply($company, $client);
+            $priced = BillingMath::lines($company, $supply, $lines);
+            $issued = CarbonImmutable::parse($date);
+            $draft = $this->invoices->saveDraft($company, null, [
+                'client_id' => $client->id, 'supply' => $supply->value, 'place_of_supply' => BillingMath::placeOfSupply($company, $client),
+                'category_id' => $category, 'brought_in_by' => $aarav->id, 'issue_date' => $issued->toDateString(),
+                'due_date' => $issued->addDays($terms ?? $this->invoices->terms($company, $client))->toDateString(),
+                'terms' => 'Payment within the due date by bank transfer or UPI.', ...BillingMath::totals($priced),
+            ], $priced, $by);
+
+            return $issue ? $this->invoices->issue($company, $draft, $by) : $draft;
+        };
+        $line = fn (string $what, string $qty, int $price, string $unit = 'NOS', int $rate = 1800) => ['description' => $what, 'hsn_sac' => '998314', 'unit' => $unit, 'quantity' => $qty, 'unit_paise' => $price, 'rate_bps' => $rate];
+
+        // Paid in September, with 10% TDS held back on the taxable value.
+        $august = $raise($northwind, '2026-08-10', [$line('Analytics dashboard — design and build', '1', 2_00_000_00), $line('Data pipeline setup', '20', 2_000_00, 'HRS')]);
+        $this->invoices->receive($company, $august, CarbonImmutable::parse('2026-09-08'), $august->total_paise - 24_000_00, 24_000_00, TdsSection::Professional, $account, PaymentMethod::Bank, 'NEFT N26090812345', $by);
+
+        // An export of services, zero-rated, paid in full.
+        $export = $raise($acme, '2026-09-12', [$line('Mobile app — phase 1', '1', 3_00_000_00)]);
+        $this->invoices->receive($company, $export, CarbonImmutable::parse('2026-10-03'), $export->total_paise, 0, null, $account, PaymentMethod::Bank, 'SWIFT ACME0310', $by);
+
+        // Overdue, with a discount given by credit note.
+        $october = $raise($northwind, '2026-10-05', [$line('Monthly support — October', '1', 1_50_000_00), $line('Extra reports', '6', 5_000_00)], terms: 15);
+        $this->invoices->credit($company, $october, CarbonImmutable::parse('2026-10-20'), 'Discount agreed on extra reports', [$october->lines[1]->id => 10_000_00], $by);
+
+        // Not yet due, to someone without a GSTIN in the same state.
+        $raise($rhea, '2026-11-10', [$line('Portfolio website', '1', 25_000_00)]);
+
+        // A draft not yet issued.
+        $raise($kiran, '2026-11-14', [$line('Catalogue site — milestone 2', '1', 80_000_00)], issue: false);
+
+        // A sent quote.
+        $quoteLines = BillingMath::lines($company, BillingMath::supply($company, $acme), [$line('Mobile app — phase 2', '1', 4_50_000_00)]);
+        $quote = $this->quotes->save($company, null, [
+            'client_id' => $acme->id, 'supply' => BillingMath::supply($company, $acme)->value, 'place_of_supply' => null, 'category_id' => $category,
+            'brought_in_by' => $aarav->id, 'issue_date' => '2026-11-12', 'valid_until' => '2026-12-12', ...BillingMath::totals($quoteLines),
+        ], $quoteLines, $by);
+        $this->quotes->mark($quote, QuoteStatus::Sent);
+
+        // A monthly retainer, raised from 1 December (not emailed from the demo).
+        $retainer = BillingMath::lines($company, BillingMath::supply($company, $northwind), [$line('Monthly support retainer', '1', 60_000_00)]);
+        $this->recurring->save($company, null, [
+            'client_id' => $northwind->id, 'name' => 'Monthly support retainer', 'frequency' => RecurringFrequency::Monthly->value, 'next_issue_on' => '2026-12-01',
+            'category_id' => $category, 'brought_in_by' => $aarav->id, 'auto_send' => false, 'active' => true, 'payment_terms_days' => 30, ...BillingMath::totals($retainer),
+        ], $retainer, $by);
     }
 
     /**
