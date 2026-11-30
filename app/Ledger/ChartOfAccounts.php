@@ -9,6 +9,7 @@ use App\Enums\CategoryKind;
 use App\Enums\MoneyAccountKind;
 use App\Models\Account;
 use App\Models\Category;
+use App\Models\Client;
 use App\Models\Company;
 use App\Models\Member;
 use App\Models\MoneyAccount;
@@ -154,6 +155,25 @@ final class ChartOfAccounts
     public function tdsReceivable(Company $company): Account
     {
         return $this->account($company->id, AccountRole::TdsReceivable, 'tax_key', 'tds', 'TDS receivable');
+    }
+
+    /** What a client owes on invoices (D166): one account per client, a sundry debtor in Tally's terms. */
+    public function receivable(Client $client): Account
+    {
+        return $this->account($client->company_id, AccountRole::Receivable, 'client_id', $client->id, "Trade receivables — {$client->name}");
+    }
+
+    /**
+     * Where bad debts are written off (D169), made when first needed. An ordinary category, not
+     * a system one: `system` marks Salary in the reports.
+     */
+    public function badDebtsCategory(Company $company): Category
+    {
+        /** @var Category */
+        return Category::query()->withoutGlobalScope('company')->firstOrCreate(
+            ['company_id' => $company->id, 'kind' => CategoryKind::Expense->value, 'name' => Category::BAD_DEBTS],
+            ['system' => false, 'position' => 99],
+        );
     }
 
     private function account(int $companyId, AccountRole $role, string $reference, int|string $id, string $name): Account

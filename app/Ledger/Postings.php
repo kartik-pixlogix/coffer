@@ -9,6 +9,7 @@ use App\Enums\JournalType;
 use App\Enums\TdsSection;
 use App\Ledger\Exceptions\LedgerException;
 use App\Models\Category;
+use App\Models\Client;
 use App\Models\Company;
 use App\Models\JournalEntry;
 use App\Models\Member;
@@ -261,6 +262,81 @@ final class Postings
             LineData::debit($this->chart->tdsPayable($company, $section), $amount),
             LineData::credit($this->chart->money($from), $amount, sideId: $from->side_id),
         ], $memo ?? "TDS {$section} deposited", $source, $by);
+    }
+
+    /**
+     * A sales invoice issued (D166): Dr the client's receivable for the total, Cr income at the
+     * taxable value (with who brought it in, as income is) and GST output per head. The
+     * receivable and tax lines carry no side or partner: until it's paid nobody holds the money,
+     * so a JV pools it by equity, like tax.
+     *
+     * @param  array{cgst: int, sgst: int, igst: int}  $heads
+     */
+    public function invoice(Company $company, CarbonImmutable $date, Client $client, Category $category, int $taxable, array $heads, ?Partner $broughtBy = null, ?int $projectId = null, ?string $memo = null, ?Model $source = null, ?User $by = null): JournalEntry
+    {
+        $this->assertKind($category, CategoryKind::Income);
+
+        $lines = [
+            LineData::debit($this->chart->receivable($client), $taxable + array_sum($heads), projectId: $projectId),
+            LineData::credit($this->chart->income($category), $taxable, partnerId: $broughtBy?->id, sideId: $broughtBy?->side_id, projectId: $projectId),
+        ];
+
+        foreach ($heads as $head => $amount) {
+            if ($amount > 0) {
+                $lines[] = LineData::credit($this->chart->gstOutput($company, $head), $amount);
+            }
+        }
+
+        return $this->post($company, $date, JournalType::Invoice, $lines, $memo, $source, $by);
+    }
+
+    /**
+     * Money received against an invoice (D169): Dr M for what arrived, Dr TDS receivable for
+     * what the client held back, Cr the client's receivable for both.
+     */
+    public function receipt(Company $company, CarbonImmutable $date, Client $client, int $amount, int $tds, MoneyAccount $into, ?string $memo = null, ?Model $source = null, ?User $by = null): JournalEntry
+    {
+        $lines = [LineData::debit($this->chart->money($into), $amount, sideId: $into->side_id)];
+
+        if ($tds > 0) {
+            $lines[] = LineData::debit($this->chart->tdsReceivable($company), $tds);
+        }
+
+        $lines[] = LineData::credit($this->chart->receivable($client), $amount + $tds);
+
+        return $this->post($company, $date, JournalType::Receipt, $lines, $memo, $source, $by);
+    }
+
+    /**
+     * A credit note (D169): the invoice's income and GST it covers come back off (Dr income,
+     * attributed as the invoice was; Dr GST output), and the client owes that much less.
+     *
+     * @param  array{cgst: int, sgst: int, igst: int}  $heads
+     */
+    public function creditNote(Company $company, CarbonImmutable $date, Client $client, Category $category, int $taxable, array $heads, ?Partner $broughtBy = null, ?int $projectId = null, ?string $memo = null, ?Model $source = null, ?User $by = null): JournalEntry
+    {
+        $this->assertKind($category, CategoryKind::Income);
+
+        $lines = [LineData::debit($this->chart->income($category), $taxable, partnerId: $broughtBy?->id, sideId: $broughtBy?->side_id, projectId: $projectId)];
+
+        foreach ($heads as $head => $amount) {
+            if ($amount > 0) {
+                $lines[] = LineData::debit($this->chart->gstOutput($company, $head), $amount);
+            }
+        }
+
+        $lines[] = LineData::credit($this->chart->receivable($client), $taxable + array_sum($heads), projectId: $projectId);
+
+        return $this->post($company, $date, JournalType::CreditNote, $lines, $memo, $source, $by);
+    }
+
+    /** What's left of an invoice written off (D169): Dr Bad debts, attributed as its income was; Cr the client's receivable. */
+    public function writeOff(Company $company, CarbonImmutable $date, Client $client, int $amount, ?Partner $broughtBy = null, ?int $projectId = null, ?string $memo = null, ?Model $source = null, ?User $by = null): JournalEntry
+    {
+        return $this->post($company, $date, JournalType::WriteOff, [
+            LineData::debit($this->chart->expense($this->chart->badDebtsCategory($company)), $amount, partnerId: $broughtBy?->id, sideId: $broughtBy?->side_id, projectId: $projectId),
+            LineData::credit($this->chart->receivable($client), $amount, projectId: $projectId),
+        ], $memo, $source, $by);
     }
 
     /**

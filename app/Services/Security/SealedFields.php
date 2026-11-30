@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Security;
 
 use App\Models\CapitalMovement;
+use App\Models\Client;
 use App\Models\Company;
 use App\Models\DocumentTax;
 use App\Models\Expense;
 use App\Models\Income;
+use App\Models\InvoiceSettings;
 use App\Models\Loan;
 use App\Models\LoanRepayment;
 use App\Models\Member;
@@ -39,6 +41,8 @@ final class SealedFields
         LoanRepayment::class => ['note'],
         Reimbursement::class => ['note'],
         DocumentTax::class => ['party_gstin', 'deductee_pan'],
+        Client::class => ['gstin', 'billing_address', 'email', 'cc_emails', 'phone', 'notes'],
+        InvoiceSettings::class => ['bank_details', 'razorpay_key_secret', 'razorpay_webhook_secret'],
     ];
 
     /** @return list<string> */

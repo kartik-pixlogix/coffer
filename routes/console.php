@@ -27,6 +27,10 @@ Schedule::command('coffer:vault-audit-prune')->monthlyOn(2, '03:30')->withoutOve
 // D77: unfinished vault import uploads are deleted after a day.
 Schedule::command('coffer:vault-imports-clean')->hourly()->withoutOverlapping()->onOneServer();
 
+// D168, D170: recurring invoices go out first thing; payment reminders mid-morning.
+Schedule::command('coffer:invoices-recurring')->dailyAt('06:00')->withoutOverlapping()->onOneServer();
+Schedule::command('coffer:invoice-reminders')->dailyAt('10:00')->withoutOverlapping()->onOneServer();
+
 // Spec §19 / D78, D80: settlement-due, fiscal-year-close and trial-ending reminders; 30-day retention.
 Schedule::command('coffer:reminders')->dailyAt('08:30')->withoutOverlapping()->onOneServer();
 Schedule::command('coffer:notifications-prune')->dailyAt('03:45')->withoutOverlapping()->onOneServer();

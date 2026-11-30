@@ -24,6 +24,11 @@ enum JournalType: string
     case FyClose = 'fy_close';
     case GstPayment = 'gst_payment';
     case TdsChallan = 'tds_challan';
+    /** Invoicing (D166): a sales invoice, a receipt against one, a credit note and a bad debt written off. */
+    case Invoice = 'invoice';
+    case Receipt = 'receipt';
+    case CreditNote = 'credit_note';
+    case WriteOff = 'write_off';
 
     public function label(): string
     {
@@ -42,6 +47,10 @@ enum JournalType: string
             self::FyClose => 'Year-end close',
             self::GstPayment => 'GST payment',
             self::TdsChallan => 'TDS deposit',
+            self::Invoice => 'Sales invoice',
+            self::Receipt => 'Receipt',
+            self::CreditNote => 'Credit note',
+            self::WriteOff => 'Bad debt written off',
         };
     }
 
@@ -63,6 +72,11 @@ enum JournalType: string
             self::FyClose => 'FYC',
             self::GstPayment => 'GST',
             self::TdsChallan => 'TDS',
+            // The invoice and credit note series are their GST serial numbers (Rule 46: ≤ 16 characters).
+            self::Invoice => 'INV',
+            self::Receipt => 'RCT',
+            self::CreditNote => 'CRN',
+            self::WriteOff => 'WOF',
         };
     }
 }

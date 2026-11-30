@@ -61,6 +61,7 @@ final class CashFlow
         $partners = $role(AccountRole::PartnerCurrent);
         $reimbursements = $role(AccountRole::ReimbursementsPayable);
         $taxes = array_sum(array_map($role, AccountRole::TAX));
+        $receivables = $role(AccountRole::Receivable);
 
         $operating = [
             ['key' => 'net_profit', 'label' => 'Net profit for the period', 'amount' => $netProfit],
@@ -68,6 +69,7 @@ final class CashFlow
             ['key' => 'partners', 'label' => 'Increase / (decrease) in amounts due to partners on current account', 'amount' => $partners],
             ['key' => 'reimbursements', 'label' => 'Increase / (decrease) in reimbursements owed to members', 'amount' => $reimbursements],
             ['key' => 'taxes', 'label' => 'Increase / (decrease) in GST and TDS owed, net of tax credits', 'amount' => $taxes],
+            ['key' => 'receivables', 'label' => '(Increase) / decrease in trade receivables', 'amount' => $receivables],
         ];
 
         $capital = $role(AccountRole::Capital);

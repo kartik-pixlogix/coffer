@@ -27,13 +27,21 @@ final class SettlementCalculator
     /** A side owes or is owed only beyond ₹1 (spec §13). */
     public const int TOLERANCE_PAISE = 100;
 
-    /** Tax accounts (D161) count too: their lines carry no side, so they pool by equity like the company account. */
+    /**
+     * Tax accounts (D161) and trade receivables (D166) count too: their lines carry no side, so
+     * they pool by equity like the company account. An invoice paid into a side's account moves
+     * the money from the pool to that side.
+     */
     private const array HOLDINGS = [
         AccountRole::Money, AccountRole::PartnerCurrent, AccountRole::ReimbursementsPayable,
         AccountRole::GstInput, AccountRole::TdsReceivable, AccountRole::GstOutput, AccountRole::RcmPayable, AccountRole::TdsPayable,
+        AccountRole::Receivable,
     ];
 
-    private const array CASH_TYPES = [JournalType::Income, JournalType::Expense, JournalType::Salary, JournalType::Reimbursement, JournalType::GstPayment, JournalType::TdsChallan];
+    private const array CASH_TYPES = [
+        JournalType::Income, JournalType::Expense, JournalType::Salary, JournalType::Reimbursement, JournalType::GstPayment, JournalType::TdsChallan,
+        JournalType::Invoice, JournalType::Receipt, JournalType::CreditNote, JournalType::WriteOff,
+    ];
 
     public function calculate(Company $company, Period $period): SettlementResult
     {
@@ -70,7 +78,7 @@ final class SettlementCalculator
             $flows[$id] ??= $blank;
 
             match ($type) {
-                JournalType::Income => $flows[$id]['collected'] += $net,
+                JournalType::Income, JournalType::Receipt => $flows[$id]['collected'] += $net,
                 // A side paying the firm's GST or TDS paid for the pool, like an expense (D161).
                 JournalType::Expense, JournalType::Salary, JournalType::GstPayment, JournalType::TdsChallan => $flows[$id]['paid'] -= $net,
                 JournalType::Reimbursement => $flows[$id]['reimbursed'] += $net,

@@ -34,6 +34,9 @@ class Category extends Model
 
     public const string SALARY = 'Salary';
 
+    /** Invoices written off post here (D169). */
+    public const string BAD_DEBTS = 'Bad debts';
+
     /** @var array<string, list<string>> */
     public const array DEFAULTS = [
         'income' => ['Project', 'Product', 'Consulting', 'Other'],

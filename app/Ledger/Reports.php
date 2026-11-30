@@ -139,6 +139,8 @@ final class Reports
                 AccountRole::LoansPayable, AccountRole::ReimbursementsPayable => $liabilities[] = ['name' => $row->name, 'amount' => -$balance],
                 // Tax (D161): credits to claim are assets, tax owed is a liability.
                 AccountRole::GstInput, AccountRole::TdsReceivable => $assets[] = ['name' => $row->name, 'amount' => $balance],
+                // What clients owe on invoices (D166); a client paid in advance would show as a negative asset.
+                AccountRole::Receivable => $assets[] = ['name' => $row->name, 'amount' => $balance],
                 AccountRole::GstOutput, AccountRole::RcmPayable, AccountRole::TdsPayable => $liabilities[] = ['name' => $row->name, 'amount' => -$balance],
                 AccountRole::Capital => $equity[] = ['name' => $row->name, 'amount' => -$balance],
                 AccountRole::Income, AccountRole::Expense => $profit -= $balance,
@@ -230,7 +232,10 @@ final class Reports
      * `taxes` (D161) is GST and TDS: tax charged or held back that is still in the bank (owed to
      * the government), less tax paid out that can be claimed back.
      *
-     * @return array{income: int, expenses: int, net: int, salary: int, other: int, currentBalance: int, opening: int, capitalAndLoans: int, capital: int, personal: int, taxes: int}
+     * `receivables` (D166) is income invoiced but not yet received: negative while clients owe more
+     * than at the start.
+     *
+     * @return array{income: int, expenses: int, net: int, salary: int, other: int, currentBalance: int, opening: int, capitalAndLoans: int, capital: int, personal: int, taxes: int, receivables: int}
      */
     public function figures(Company $company, Period $period): array
     {
@@ -241,7 +246,7 @@ final class Reports
 
         $other = Lines::in($company, $period)
             ->whereNotIn('e.type', [JournalType::Opening->value, JournalType::FyClose->value])
-            ->whereIn('a.role', [AccountRole::Capital->value, AccountRole::LoansPayable->value, AccountRole::PartnerCurrent->value, AccountRole::ReimbursementsPayable->value, ...array_map(fn (AccountRole $r) => $r->value, AccountRole::TAX)])
+            ->whereIn('a.role', [AccountRole::Capital->value, AccountRole::LoansPayable->value, AccountRole::PartnerCurrent->value, AccountRole::ReimbursementsPayable->value, AccountRole::Receivable->value, ...array_map(fn (AccountRole $r) => $r->value, AccountRole::TAX)])
             ->selectRaw('a.role, COALESCE(SUM(l.credit_paise - l.debit_paise), 0) as amount')
             ->groupBy('a.role')
             ->pluck('amount', 'role')
@@ -256,6 +261,7 @@ final class Reports
             'capital' => ($other[AccountRole::Capital->value] ?? 0) + ($other[AccountRole::LoansPayable->value] ?? 0),
             'personal' => ($other[AccountRole::PartnerCurrent->value] ?? 0) + ($other[AccountRole::ReimbursementsPayable->value] ?? 0),
             'taxes' => array_sum(array_map(fn (AccountRole $r) => $other[$r->value] ?? 0, AccountRole::TAX)),
+            'receivables' => $other[AccountRole::Receivable->value] ?? 0,
         ];
     }
 

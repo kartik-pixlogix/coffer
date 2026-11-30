@@ -9,7 +9,8 @@ namespace App\Enums;
  * Codes: "1000-1" (money), "1200-1" (partner current), "2000-1" (loans), "2100-1"
  * (reimbursements), "3000-1" (capital), "4001" (income), "5001" (expense); and the tax
  * accounts (D161): "1300-1" GST input, "1400-1" TDS receivable, "2200-1" GST output, "2210-1"
- * RCM payable, "2300-1" TDS payable, one per head or section.
+ * RCM payable, "2300-1" TDS payable, one per head or section; "1100-1" trade receivables, one
+ * per client (D166).
  */
 enum AccountRole: string
 {
@@ -28,11 +29,12 @@ enum AccountRole: string
     case GstOutput = 'gst_output';
     case RcmPayable = 'rcm_payable';
     case TdsPayable = 'tds_payable';
+    case Receivable = 'receivable';
 
     public function type(): AccountType
     {
         return match ($this) {
-            self::Money, self::PartnerCurrent, self::GstInput, self::TdsReceivable => AccountType::Asset,
+            self::Money, self::PartnerCurrent, self::GstInput, self::TdsReceivable, self::Receivable => AccountType::Asset,
             self::LoansPayable, self::ReimbursementsPayable, self::GstOutput, self::RcmPayable, self::TdsPayable => AccountType::Liability,
             self::Capital => AccountType::Equity,
             self::Income => AccountType::Income,
@@ -55,6 +57,7 @@ enum AccountRole: string
             self::GstOutput => '2200',
             self::RcmPayable => '2210',
             self::TdsPayable => '2300',
+            self::Receivable => '1100',
         };
     }
 

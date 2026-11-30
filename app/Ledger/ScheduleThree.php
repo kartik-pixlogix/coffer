@@ -22,7 +22,8 @@ use Carbon\CarbonImmutable;
  * - Partners' funds: capital accounts; reserves and surplus (profit not yet closed into capital).
  * - Current liabilities: short-term borrowings (loans from partners); other current
  *   liabilities (reimbursements payable, amounts due to partners).
- * - Current assets: cash and cash equivalents (money accounts); short-term loans and
+ * - Current assets: trade receivables (invoices not yet paid, D166); cash and cash equivalents
+ *   (money accounts); short-term loans and
  *   advances (partner current accounts holding company money).
  */
 final class ScheduleThree
@@ -48,6 +49,7 @@ final class ScheduleThree
         $otherLiabilities = $notes->add('Other current liabilities', fn (array $a) => $a['role'] === AccountRole::ReimbursementsPayable->value
             || ($a['role'] === AccountRole::PartnerCurrent->value && $a['balance'] < 0)
             || in_array($a['role'], [AccountRole::GstOutput->value, AccountRole::RcmPayable->value, AccountRole::TdsPayable->value], true), credit: true, subtitle: 'Reimbursements owed, amounts due to partners, and statutory dues (GST and TDS)');
+        $receivables = $notes->add('Trade receivables', fn (array $a) => $a['role'] === AccountRole::Receivable->value, credit: false, subtitle: 'Unsecured, considered good: invoices not yet paid, by client', skipEmpty: true);
         $cash = $notes->add('Cash and cash equivalents', fn (array $a) => $a['role'] === AccountRole::Money->value, credit: false);
         $advances = $notes->add('Short-term loans and advances', fn (array $a) => ($a['role'] === AccountRole::PartnerCurrent->value && $a['balance'] > 0)
             || in_array($a['role'], [AccountRole::GstInput->value, AccountRole::TdsReceivable->value], true), credit: false, subtitle: 'Amounts held by partners on behalf of the firm, and balances with government authorities (GST input credit, TDS receivable)');
@@ -59,7 +61,7 @@ final class ScheduleThree
             $this->group('Current liabilities', [$line($borrowings, 'Short-term borrowings'), $line($otherLiabilities, 'Other current liabilities')]),
         ]);
         $assets = $this->section('Assets', [
-            $this->group('Current assets', [$line($cash, 'Cash and cash equivalents'), $line($advances, 'Short-term loans and advances')]),
+            $this->group('Current assets', [...($receivables === null ? [] : [$line($receivables, 'Trade receivables')]), $line($cash, 'Cash and cash equivalents'), $line($advances, 'Short-term loans and advances')]),
         ]);
 
         return [

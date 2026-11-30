@@ -21,7 +21,24 @@ final class Vouchers
     /** @return array{no: string, seq: int} */
     public function next(Company $company, string $fyLabel, JournalType $type): array
     {
-        $key = ['company_id' => $company->id, 'fy_label' => $fyLabel, 'type' => $type->value];
+        return $this->take($company, $fyLabel, $type->value, $type->voucherCode());
+    }
+
+    /**
+     * The next number in a series that isn't a journal entry type: quotes (D167), QT/2026-27/0001.
+     * Same table and locking, so it is gapless too.
+     *
+     * @return array{no: string, seq: int}
+     */
+    public function nextIn(Company $company, string $fyLabel, string $series, string $code): array
+    {
+        return $this->take($company, $fyLabel, $series, $code);
+    }
+
+    /** @return array{no: string, seq: int} */
+    private function take(Company $company, string $fyLabel, string $series, string $code): array
+    {
+        $key = ['company_id' => $company->id, 'fy_label' => $fyLabel, 'type' => $series];
 
         $locked = fn (): mixed => DB::table('voucher_sequences')->where($key)->lockForUpdate()->value('last');
 
@@ -37,7 +54,7 @@ final class Vouchers
         $seq = $last + 1;
         DB::table('voucher_sequences')->where($key)->update(['last' => $seq]);
 
-        return ['no' => self::format($type, $fyLabel, $seq), 'seq' => $seq];
+        return ['no' => self::compose($code, $fyLabel, $seq), 'seq' => $seq];
     }
 
     /**
@@ -62,6 +79,11 @@ final class Vouchers
     /** "INC/2026-27/0001" from "FY 2026-27". */
     public static function format(JournalType $type, string $fyLabel, int $seq): string
     {
-        return $type->voucherCode().'/'.trim(str_replace('FY', '', $fyLabel)).'/'.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+        return self::compose($type->voucherCode(), $fyLabel, $seq);
+    }
+
+    private static function compose(string $code, string $fyLabel, int $seq): string
+    {
+        return $code.'/'.trim(str_replace('FY', '', $fyLabel)).'/'.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
     }
 }

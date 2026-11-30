@@ -224,3 +224,5 @@ function revokeFromRole(Company $company, CompanyRole $role, string $permission)
         ->revokePermissionTo($permission);
     app(PermissionRegistrar::class)->forgetCachedPermissions();
 }
+
+require_once __DIR__.'/Support/invoicing.php';
