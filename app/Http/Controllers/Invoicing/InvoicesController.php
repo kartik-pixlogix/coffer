@@ -83,7 +83,7 @@ final class InvoicesController extends Controller
                 'recurring' => RecurringInvoice::query()->where('active', true)->count(),
                 'clients' => Client::query()->whereNull('archived_at')->count(),
             ],
-            'can' => ['manage' => $user->can('action.invoices.manage')],
+            'abilities' => ['manage' => $user->can('action.invoices.manage')],
         ]);
     }
 
@@ -133,7 +133,7 @@ final class InvoicesController extends Controller
             'invoice' => InvoicePresenter::invoiceDetail($company, $invoice, CarbonImmutable::today()),
             'tax' => TaxOptions::for($company),
             'today' => CarbonImmutable::today()->toDateString(),
-            'can' => ['manage' => $user->can('action.invoices.manage'), 'adjust' => $user->can('action.invoices.adjust')],
+            'abilities' => ['manage' => $user->can('action.invoices.manage'), 'adjust' => $user->can('action.invoices.adjust')],
         ]);
     }
 

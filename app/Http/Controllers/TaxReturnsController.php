@@ -75,7 +75,7 @@ final class TaxReturnsController extends Controller
             ],
             'accounts' => MoneyAccount::query()->whereNull('archived_at')->where('currency', 'INR')->orderBy('position')->orderBy('id')->get()
                 ->map(fn (MoneyAccount $a) => ['value' => (string) $a->id, 'label' => $a->name])->values(),
-            'can' => ['manage' => $user->can('action.tax.manage')],
+            'abilities' => ['manage' => $user->can('action.tax.manage')],
             'today' => CarbonImmutable::today()->toDateString(),
         ]);
     }

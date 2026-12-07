@@ -42,6 +42,8 @@ void createInertiaApp({
         );
     },
     progress: {
-        color: '#4B5563',
+        // The accent, so the bar shows on both themes (it was a grey that vanished on dark).
+        color: 'var(--lime)',
+        delay: 150,
     },
 });

@@ -63,7 +63,7 @@ type Props = {
     quotes: QuoteRow[];
     recurring: RecurringRow[];
     counts: { quotes: number; recurring: number; clients: number };
-    can: { manage: boolean };
+    abilities: { manage: boolean };
 };
 
 const FILTERS: { value: Filter; label: string }[] = [
@@ -89,7 +89,7 @@ export default function Invoices(props: Props) {
         quotes,
         recurring,
         counts,
-        can,
+        abilities: can,
     } = props;
     const [query, setQuery] = useState(search);
     const [removing, setRemoving] = useState<RecurringRow | null>(null);

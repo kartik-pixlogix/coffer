@@ -33,7 +33,7 @@ type Props = {
     entityType: string;
     partners: Option[];
     lastMonth: string;
-    can: { manage: boolean };
+    abilities: { manage: boolean };
 };
 
 const when = (i: Item) =>
@@ -56,7 +56,7 @@ export default function Compliance({
     entityType,
     partners,
     lastMonth,
-    can,
+    abilities: can,
 }: Props) {
     const [marking, setMarking] = useState<Item | null>(null);
     const [partner, setPartner] = useState(partners[0]?.value ?? '');

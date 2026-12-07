@@ -41,11 +41,11 @@ type Props = {
         invoiceNumber: string | null;
         editable: boolean;
     };
-    can: { manage: boolean };
+    abilities: { manage: boolean };
 };
 
 /** A quote (D167): send it, mark it accepted or declined, and turn it into an invoice. */
-export default function QuoteShow({ quote, can }: Props) {
+export default function QuoteShow({ quote, abilities: can }: Props) {
     const [busy, setBusy] = useState<string | null>(null);
     const [removing, setRemoving] = useState(false);
     const post = (

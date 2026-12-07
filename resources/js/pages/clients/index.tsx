@@ -39,7 +39,7 @@ type Props = {
     archived: boolean;
     archivedCount: number;
     states: Option[];
-    can: { manage: boolean };
+    abilities: { manage: boolean };
 };
 
 /**
@@ -51,7 +51,7 @@ export default function Clients({
     archived,
     archivedCount,
     states,
-    can,
+    abilities: can,
 }: Props) {
     const [editing, setEditing] = useState<ClientRow | 'new' | null>(null);
 

@@ -70,7 +70,7 @@ final class BankController extends Controller
             'drafts' => BankStatement::query()->where('status', 'draft')->with('moneyAccount:id,name')->latest('id')->limit(10)->get()
                 ->map(fn (BankStatement $s) => ['id' => $s->id, 'fileName' => $s->file_name, 'account' => $s->moneyAccount->name, 'createdAt' => $s->created_at?->toIso8601String()])->values(),
             'options' => $this->options(),
-            'can' => ['manage' => $user->can('action.bank.manage')],
+            'abilities' => ['manage' => $user->can('action.bank.manage')],
         ]);
     }
 
@@ -116,7 +116,7 @@ final class BankController extends Controller
                 ->orderBy('position')->get()->map(fn (MoneyAccount $a) => ['value' => (string) $a->id, 'label' => $a->name])->values(),
             'options' => $this->options(),
             'today' => CarbonImmutable::today()->toDateString(),
-            'can' => ['manage' => $user->can('action.bank.manage')],
+            'abilities' => ['manage' => $user->can('action.bank.manage')],
         ]);
     }
 

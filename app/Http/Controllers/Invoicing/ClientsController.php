@@ -47,7 +47,7 @@ final class ClientsController extends Controller
             'archived' => $archived,
             'archivedCount' => Client::query()->whereNotNull('archived_at')->count(),
             'states' => GstStates::options(),
-            'can' => ['manage' => $user->can('action.invoices.manage')],
+            'abilities' => ['manage' => $user->can('action.invoices.manage')],
         ]);
     }
 

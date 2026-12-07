@@ -35,7 +35,7 @@ type Props = {
         createdAt: string | null;
     }[];
     options: BankOptions;
-    can: { manage: boolean };
+    abilities: { manage: boolean };
 };
 
 const ACTIONS = {
@@ -53,7 +53,7 @@ export default function BankIndex({
     rules,
     drafts,
     options,
-    can,
+    abilities: can,
 }: Props) {
     const [account, setAccount] = useState(String(accounts[0]?.id ?? ''));
     const [file, setFile] = useState<File | null>(null);

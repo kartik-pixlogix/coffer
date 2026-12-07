@@ -8506,3 +8506,22 @@ fieldset.cf-field:not(#\#) {
     }
 }
 /* invoicing: end */
+
+/* Company switch in progress: a scrim with "Switching to …" until the new company loads. */
+.sw-overlay:not(#\#) {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: grid;
+    place-items: center;
+    background: var(--scrim);
+    cursor: progress;
+}
+
+.sw-card:not(#\#) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
+    box-shadow: var(--shadow-pop);
+}

@@ -65,7 +65,7 @@ type Props = {
     invoice: InvoiceDetail;
     tax: TaxOptions;
     today: string;
-    can: { manage: boolean; adjust: boolean };
+    abilities: { manage: boolean; adjust: boolean };
 };
 
 type Modal = 'payment' | 'credit' | 'writeoff' | null;
@@ -74,7 +74,12 @@ type Modal = 'payment' | 'credit' | 'writeoff' | null;
  * One invoice (D166, D169): its lines and totals, what has been received, credited and written
  * off, and the actions: issue, send, PDF, payment link, record a payment, credit note, write-off.
  */
-export default function InvoiceShow({ invoice, tax, today, can }: Props) {
+export default function InvoiceShow({
+    invoice,
+    tax,
+    today,
+    abilities: can,
+}: Props) {
     const [modal, setModal] = useState<Modal>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const [removing, setRemoving] = useState<

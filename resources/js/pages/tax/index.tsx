@@ -143,7 +143,7 @@ type Props = {
         }[];
     };
     accounts: Option[];
-    can: { manage: boolean };
+    abilities: { manage: boolean };
     today: string;
 };
 
@@ -232,8 +232,16 @@ function Row3b({ label, f }: { label: string; f: Figures }) {
  * payment and TDS deposits here. Figures are for your CA, not a GSTN upload file.
  */
 export default function TaxPage(props: Props) {
-    const { month, months, profile, gstr1, gstr3b, tds, gstPreview, can } =
-        props;
+    const {
+        month,
+        months,
+        profile,
+        gstr1,
+        gstr3b,
+        tds,
+        gstPreview,
+        abilities: can,
+    } = props;
     const [gstOpen, setGstOpen] = useState(false);
     const [tdsFor, setTdsFor] = useState<string | null>(null);
     const [refundOpen, setRefundOpen] = useState(false);

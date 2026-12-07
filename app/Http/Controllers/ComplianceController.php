@@ -57,7 +57,7 @@ final class ComplianceController extends Controller
                 ? Partner::query()->whereNull('archived_at')->orderBy('position')->orderBy('id')->get()->map(fn (Partner $p) => ['value' => (string) $p->id, 'label' => $p->name])->values()
                 : [],
             'lastMonth' => $today->subMonthNoOverflow()->format('Y-m'),
-            'can' => ['manage' => $user->can('action.compliance.manage')],
+            'abilities' => ['manage' => $user->can('action.compliance.manage')],
         ]);
     }
 

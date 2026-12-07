@@ -71,7 +71,7 @@ final class QuotesController extends Controller
                 'invoiceNumber' => $quote->invoice?->number,
                 'editable' => in_array($quote->status, [QuoteStatus::Draft, QuoteStatus::Sent], true),
             ],
-            'can' => ['manage' => $user->can('action.invoices.manage')],
+            'abilities' => ['manage' => $user->can('action.invoices.manage')],
         ]);
     }
 

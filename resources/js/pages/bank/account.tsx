@@ -72,7 +72,7 @@ type Props = {
     transferAccounts: Option[];
     options: BankOptions;
     today: string;
-    can: { manage: boolean };
+    abilities: { manage: boolean };
 };
 
 type Dialog = {
@@ -99,7 +99,7 @@ const LABEL = {
  * entry or turn it into one, then mark the account reconciled once the balances agree.
  */
 export default function BankAccount(props: Props) {
-    const { account, filter, lines, counts, can } = props;
+    const { account, filter, lines, counts, abilities: can } = props;
     const [dialog, setDialog] = useState<Dialog>(null);
     const [busy, setBusy] = useState<number | null>(null);
 
@@ -497,7 +497,7 @@ function ReconcilePanel({
     summary,
     reconciliations,
     today,
-    can,
+    abilities: can,
 }: Props) {
     const [asOf, setAsOf] = useState(summary.asOf);
     const [statement, setStatement] = useState<number | null>(
